@@ -41,6 +41,7 @@ export const ACENTO_REDES = '#9FD4EC'
 const MAX_FOTOS = 9
 /** Matriz de comodidades: 4 columnas × 2 filas */
 const COLS = 4
+const TAM_NEGOCIO = 96
 const MAX_COMODIDADES = 8
 
 const TIPO_LABEL: Record<string, string> = {
@@ -108,7 +109,7 @@ function contenido(d: DatosPlacasIG) {
     if (comodidades.some((c) => sinTildes(c.texto) === sinTildes(a))) continue
     comodidades.push({ icono, texto: a })
   }
-  return { negocio: `${tipo} ${operacion}`, precio, sufijo, zona, comodidades: comodidades.slice(0, MAX_COMODIDADES) }
+  return { negocio: `${tipo} ${operacion}`, tipo, operacion, precio, sufijo, zona, comodidades: comodidades.slice(0, MAX_COMODIDADES) }
 }
 
 export async function leerFoto(url: string): Promise<Buffer> {
@@ -122,9 +123,19 @@ export async function leerFoto(url: string): Promise<Buffer> {
   return Buffer.from(await r.arrayBuffer())
 }
 
-async function fondoFoto(ctx: SKRSContext2D, foto: Buffer) {
-  const b = await sharp(foto).rotate().resize(W, H, { fit: 'cover', position: 'attention' }).png().toBuffer()
-  ctx.drawImage(await loadImage(b), 0, 0, W, H)
+/**
+ * Formatos: feed 4:5 y historia 9:16. En historias Instagram tapa arriba (barra de perfil)
+ * y abajo (caja de respuesta), así que el contenido se corre hacia adentro.
+ */
+const FORMATOS = {
+  feed: { h: 1350, arriba: 0, abajo: 64 },
+  historia: { h: 1920, arriba: 200, abajo: 250 },
+} as const
+type Formato = keyof typeof FORMATOS
+
+async function fondoFoto(ctx: SKRSContext2D, foto: Buffer, h = H) {
+  const b = await sharp(foto).rotate().resize(W, h, { fit: 'cover', position: 'attention' }).png().toBuffer()
+  ctx.drawImage(await loadImage(b), 0, 0, W, h)
 }
 
 function sombra(ctx: SKRSContext2D, on: boolean) {
@@ -165,30 +176,41 @@ function degradeArriba(ctx: SKRSContext2D, alto: number) {
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, alto)
 }
 
-function degradeAbajo(ctx: SKRSContext2D, alto: number, opacidad: number) {
-  const g = ctx.createLinearGradient(0, H - alto, 0, H)
+function degradeAbajo(ctx: SKRSContext2D, alto: number, opacidad: number, h = H) {
+  const g = ctx.createLinearGradient(0, h - alto, 0, h)
   g.addColorStop(0, 'rgba(18,18,18,0)')
   g.addColorStop(0.3, `rgba(18,18,18,${opacidad * 0.75})`)
   g.addColorStop(1, `rgba(18,18,18,${opacidad})`)
-  ctx.fillStyle = g; ctx.fillRect(0, H - alto, W, alto)
+  ctx.fillStyle = g; ctx.fillRect(0, h - alto, W, alto)
 }
 
-async function dibujarLogo(ctx: SKRSContext2D) {
+async function dibujarLogo(ctx: SKRSContext2D, h = H, margenAbajo = 64) {
   const lg = await logo()
   const ancho = 340, alto = (ancho * lg.height) / lg.width
   sombra(ctx, true)
-  ctx.drawImage(lg, (W - ancho) / 2, H - 64 - alto, ancho, alto)
+  ctx.drawImage(lg, (W - ancho) / 2, h - margenAbajo - alto, ancho, alto)
   sombra(ctx, false)
 }
 
-/** Matriz 4×2: ícono arriba, texto abajo (hasta 2 renglones), centrado en cada celda */
+/** Reparte las comodidades en filas parejas de hasta 4 (5 → 3+2, 6 → 3+3, 7 → 4+3) */
+function filasMatriz(n: number): number[] {
+  if (n <= COLS) return n > 0 ? [n] : []
+  const arriba = Math.ceil(n / 2)
+  return [arriba, n - arriba]
+}
+
+/** Matriz de hasta 4×2: ícono arriba, texto abajo; cada fila centrada */
 async function matrizComodidades(ctx: SKRSContext2D, items: Comodidad[], yInicio: number) {
   const anchoCelda = (W - 2 * X) / COLS
   const altoFila = 128
+  const filas = filasMatriz(items.length)
   ctx.textAlign = 'center'
   for (let i = 0; i < items.length; i++) {
-    const col = i % COLS, fila = Math.floor(i / COLS)
-    const cx = X + col * anchoCelda + anchoCelda / 2
+    const fila = i < filas[0] ? 0 : 1
+    const col = fila === 0 ? i : i - filas[0]
+    const enFila = filas[fila]
+    const margen = ((COLS - enFila) * anchoCelda) / 2
+    const cx = X + margen + col * anchoCelda + anchoCelda / 2
     const y = yInicio + fila * altoFila
     sombra(ctx, true)
     ctx.drawImage(await icono(items[i].icono), cx - 24, y, 48, 48)
@@ -209,22 +231,29 @@ async function matrizComodidades(ctx: SKRSContext2D, items: Comodidad[], yInicio
   ctx.textAlign = 'left'
 }
 
-async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG): Promise<Buffer> {
-  const c = createCanvas(W, H)
+async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG, formato: Formato = 'feed'): Promise<Buffer> {
+  const f = FORMATOS[formato]
+  const c = createCanvas(W, f.h)
   const ctx = c.getContext('2d')
-  await fondoFoto(ctx, foto)
+  await fondoFoto(ctx, foto, f.h)
 
   const t = contenido(d)
   const conPrecio = op.mostrarPrecio !== false && !!t.precio
   const ANCHO = W - 2 * X
 
   // ── Arriba: negocio / precio / línea / zona ──
-  degradeArriba(ctx, conPrecio ? 520 : 430)
+  // El negocio va siempre grande: si no entra en una línea, se parte en dos (tipo / operación)
+  ctx.font = `${TAM_NEGOCIO}px IGPopBold`
+  const lineasNegocio = ctx.measureText(t.negocio).width <= ANCHO ? [t.negocio] : [t.tipo, t.operacion]
+  degradeArriba(ctx, f.arriba + (conPrecio ? 520 : 430) + (lineasNegocio.length - 1) * 100)
   sombra(ctx, true)
   ctx.fillStyle = BLANCO
-  ajustarFuente(ctx, t.negocio, 'IGPopBold', 96, ANCHO)
-  let y = 150
-  ctx.fillText(t.negocio, X - 3, y)
+  let y = f.arriba + 150
+  lineasNegocio.forEach((l, i) => {
+    ajustarFuente(ctx, l, 'IGPopBold', TAM_NEGOCIO, ANCHO)
+    if (i > 0) y += 100
+    ctx.fillText(l, X - 3, y)
+  })
 
   if (conPrecio && t.precio) {
     y += 92
@@ -247,12 +276,12 @@ async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG): Pr
   sombra(ctx, false)
 
   // ── Abajo: matriz de comodidades + logo ──
-  const filas = Math.ceil(t.comodidades.length / COLS)
+  const filas = filasMatriz(t.comodidades.length).length
   const altoMatriz = filas * 128
-  const yMatriz = H - 64 - 92 - 40 - altoMatriz // logo (~92) + aire
-  degradeAbajo(ctx, altoMatriz + 330, 0.9)
+  const yMatriz = f.h - f.abajo - 92 - 40 - altoMatriz // logo (~92) + aire
+  degradeAbajo(ctx, altoMatriz + 270 + f.abajo, 0.9, f.h)
   if (filas > 0) await matrizComodidades(ctx, t.comodidades, yMatriz)
-  await dibujarLogo(ctx)
+  await dibujarLogo(ctx, f.h, f.abajo)
 
   return c.encode('jpeg', 90)
 }
@@ -285,6 +314,12 @@ async function cierre(): Promise<Buffer> {
   ctx.font = '26px IGPopReg'
   ctx.fillText('Posadas, Misiones', W / 2, H - 90)
   return c.encode('jpeg', 90)
+}
+
+/** Historia 9:16 (1080×1920): la misma portada, adaptada a las zonas seguras de historias */
+export async function generarHistoriaIG(d: DatosPlacasIG, op: OpcionesPlacasIG = {}): Promise<Buffer> {
+  if (d.fotos.length === 0) throw new Error('La propiedad no tiene fotos')
+  return portada(d, await leerFoto(d.fotos[0]), op, 'historia')
 }
 
 /** Genera el carrusel completo (JPEG). La primera foto es la portada. */

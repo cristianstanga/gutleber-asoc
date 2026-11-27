@@ -112,6 +112,23 @@ async function publicarCarrusel(payload: PublicarPayload): Promise<string> {
   return published.id as string
 }
 
+/** Publica una historia (imagen 9:16). Requiere cuenta profesional. */
+export async function publicarHistoria(imagenUrl: string): Promise<string> {
+  const { token, accountId } = getCreds()
+  const { data: media } = await axios.post(`${BASE}/${accountId}/media`, {
+    image_url: imagenUrl,
+    media_type: 'STORIES',
+    access_token: token,
+  })
+  await esperarContainer(media.id, token)
+  const { data: published } = await axios.post(`${BASE}/${accountId}/media_publish`, {
+    creation_id: media.id,
+    access_token: token,
+  })
+  logger.info(`📸 Instagram: historia publicada ${published.id}`)
+  return published.id as string
+}
+
 export async function publicarPropiedad(payload: PublicarPayload): Promise<string> {
   const esCarrusel = payload.imagenesExtra && payload.imagenesExtra.length > 0
   return esCarrusel ? publicarCarrusel(payload) : publicarImagen(payload)

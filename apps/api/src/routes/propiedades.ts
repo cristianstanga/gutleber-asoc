@@ -3,8 +3,8 @@ import fs from 'fs'
 import path from 'path'
 import { prisma } from '../index'
 import { upload, uploadVideo, uploadTour360, getPublicUrl, guardarBuffer } from '../services/upload'
-import { publicarPropiedad } from '../services/instagram'
-import { generarCarruselIG, captionIG } from '../services/placas-ig'
+import { publicarPropiedad, publicarHistoria } from '../services/instagram'
+import { generarCarruselIG, generarHistoriaIG, captionIG } from '../services/placas-ig'
 import { generarTarjeta } from '../services/tarjeta'
 import { sendImage } from '../services/whatsapp-meta'
 import { AuthRequest, requireAdmin } from '../middleware/auth'
@@ -500,10 +500,11 @@ router.post('/:id/instagram/preview', async (req, res) => {
   // El precio en la placa es opcional (interruptor en la vista previa); por defecto va
   const op = { mostrarPrecio: req.body?.mostrarPrecio !== false }
   try {
-    const placas = await generarCarruselIG(r.datos, op)
+    const [placas, historiaBuf] = await Promise.all([generarCarruselIG(r.datos, op), generarHistoriaIG(r.datos, op)])
     const imagenes = placas.map((b) => guardarBuffer(b, 'jpg'))
+    const historia = guardarBuffer(historiaBuf, 'jpg')
     const caption = captionIG({ ...r.datos, direccion: r.prop.direccion, descripcion: r.prop.descripcion }, op)
-    res.json({ imagenes, caption })
+    res.json({ imagenes, historia, caption })
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Error generando las placas' })
   }
@@ -513,11 +514,14 @@ router.post('/:id/publicar-instagram', async (req, res) => {
   const r = await datosIG(req.params.id)
   if (!r) return res.status(404).json({ error: 'Propiedad no encontrada' })
 
-  const { imagenes, caption } = req.body as { imagenes?: string[]; caption?: string }
+  const { imagenes, caption, historia } = req.body as { imagenes?: string[]; caption?: string; historia?: string | null }
   // Solo se publican imágenes generadas por el propio sistema (no URLs arbitrarias)
   const base = `${process.env.PUBLIC_URL || ''}/uploads/`
-  if (!Array.isArray(imagenes) || imagenes.length === 0 || imagenes.length > 10 ||
-      !imagenes.every((u) => typeof u === 'string' && u.startsWith(base) && u.endsWith('.jpg'))) {
+  const esPropia = (u: unknown) => typeof u === 'string' && u.startsWith(base) && u.endsWith('.jpg')
+  if (!Array.isArray(imagenes) || imagenes.length === 0 || imagenes.length > 10 || !imagenes.every(esPropia)) {
+    return res.status(400).json({ error: 'Generá la vista previa antes de publicar' })
+  }
+  if (historia != null && !esPropia(historia)) {
     return res.status(400).json({ error: 'Generá la vista previa antes de publicar' })
   }
   if (typeof caption !== 'string' || caption.length > 2200) {
@@ -528,7 +532,18 @@ router.post('/:id/publicar-instagram', async (req, res) => {
     const [primera, ...resto] = imagenes
     const postId = await publicarPropiedad({ imagenUrl: primera, caption, imagenesExtra: resto })
     await prisma.propiedad.update({ where: { id: r.prop.id }, data: { instagramPostId: postId } })
-    res.json({ ok: true, postId })
+    // La historia va después del posteo: si falla, el posteo ya quedó publicado y se avisa aparte
+    let historiaId: string | null = null
+    let errorHistoria: string | null = null
+    if (historia) {
+      try {
+        historiaId = await publicarHistoria(historia)
+      } catch (e: unknown) {
+        const er = e as { response?: { data?: { error?: { message?: string } } }; message?: string }
+        errorHistoria = er.response?.data?.error?.message ?? er.message ?? 'Error desconocido'
+      }
+    }
+    res.json({ ok: true, postId, historiaId, errorHistoria })
   } catch (err: unknown) {
     const e = err as { response?: { data?: { error?: { message?: string } } }; message?: string }
     res.status(500).json({ error: e.response?.data?.error?.message ?? e.message ?? 'Error desconocido' })

@@ -54,7 +54,7 @@ export default function Propiedades() {
   const [detalle, setDetalle] = useState<Propiedad | null>(null)
   const [toast, setToast] = useState('')
   const [publicando, setPublicando] = useState<string | null>(null)
-  const [previewIG, setPreviewIG] = useState<{ prop: Propiedad; imagenes: string[]; caption: string; mostrarPrecio: boolean } | null>(null)
+  const [previewIG, setPreviewIG] = useState<{ prop: Propiedad; imagenes: string[]; historia: string | null; conHistoria: boolean; caption: string; mostrarPrecio: boolean } | null>(null)
   const [regenerandoIG, setRegenerandoIG] = useState(false)
   const [confirmandoIG, setConfirmandoIG] = useState(false)
   const [sincronizandoCatalogo, setSincronizandoCatalogo] = useState(false)
@@ -193,7 +193,7 @@ export default function Propiedades() {
     setPublicando(p.id)
     try {
       const { data } = await api.post(`/propiedades/${p.id}/instagram/preview`, { mostrarPrecio: true })
-      setPreviewIG({ prop: p, imagenes: data.imagenes, caption: data.caption, mostrarPrecio: true })
+      setPreviewIG({ prop: p, imagenes: data.imagenes, historia: data.historia ?? null, conHistoria: !!data.historia, caption: data.caption, mostrarPrecio: true })
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error generando las placas'
       mostrarToast(msg)
@@ -208,7 +208,7 @@ export default function Propiedades() {
     setRegenerandoIG(true)
     try {
       const { data } = await api.post(`/propiedades/${previewIG.prop.id}/instagram/preview`, { mostrarPrecio })
-      setPreviewIG({ ...previewIG, imagenes: data.imagenes, caption: data.caption, mostrarPrecio })
+      setPreviewIG({ ...previewIG, imagenes: data.imagenes, historia: data.historia ?? null, caption: data.caption, mostrarPrecio })
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error generando las placas'
       mostrarToast(msg)
@@ -222,13 +222,15 @@ export default function Propiedades() {
     if (!previewIG) return
     setConfirmandoIG(true)
     try {
-      await api.post(`/propiedades/${previewIG.prop.id}/publicar-instagram`, {
+      const { data } = await api.post(`/propiedades/${previewIG.prop.id}/publicar-instagram`, {
         imagenes: previewIG.imagenes,
         caption: previewIG.caption,
+        historia: previewIG.conHistoria ? previewIG.historia : null,
       })
       qc.invalidateQueries({ queryKey: ['propiedades'] })
       setPreviewIG(null)
-      mostrarToast('✅ Publicado en Instagram')
+      if (data.errorHistoria) mostrarToast(`✅ Posteo publicado — ⚠️ la historia falló: ${data.errorHistoria}`)
+      else mostrarToast(data.historiaId ? '✅ Publicado en el feed y en historias' : '✅ Publicado en Instagram')
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error al publicar'
       mostrarToast(msg)
@@ -262,12 +264,35 @@ export default function Propiedades() {
           </span>
         </label>
         <div className={`flex gap-3 overflow-x-auto pb-3 mb-4 transition-opacity ${regenerandoIG ? 'opacity-40' : ''}`}>
+          {previewIG.historia && (
+            <div className={`shrink-0 text-center transition-opacity ${previewIG.conHistoria ? '' : 'opacity-30'}`}>
+              <a href={previewIG.historia} target="_blank" rel="noreferrer">
+                <img src={previewIG.historia} alt="Historia" className="h-72 w-auto rounded-lg border-2 border-carbon" />
+              </a>
+              <p className="text-[10px] text-piedra mt-1">Historia 9:16</p>
+            </div>
+          )}
           {previewIG.imagenes.map((url, i) => (
-            <a key={url} href={url} target="_blank" rel="noreferrer" className="shrink-0">
-              <img src={url} alt={`Placa ${i + 1}`} className="h-72 w-auto rounded-lg border border-gray-200" />
-            </a>
+            <div key={url} className="shrink-0 text-center">
+              <a href={url} target="_blank" rel="noreferrer">
+                <img src={url} alt={`Placa ${i + 1}`} className="h-72 w-auto rounded-lg border border-gray-200" />
+              </a>
+              <p className="text-[10px] text-piedra mt-1">Feed {i + 1}/{previewIG.imagenes.length}</p>
+            </div>
           ))}
         </div>
+        {previewIG.historia && (
+          <label className="flex items-center gap-2 mb-4 text-sm text-carbon cursor-pointer select-none w-fit">
+            <input
+              type="checkbox"
+              checked={previewIG.conHistoria}
+              onChange={(e) => setPreviewIG({ ...previewIG, conHistoria: e.target.checked })}
+              disabled={confirmandoIG}
+              className="w-4 h-4 accent-carbon"
+            />
+            Publicar también en historias
+          </label>
+        )}
         <label className="form-label">Texto del posteo</label>
         <textarea
           value={previewIG.caption}
