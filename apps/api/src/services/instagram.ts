@@ -1,7 +1,7 @@
 import axios from 'axios'
 import { logger } from '../index'
 
-const BASE = 'https://graph.facebook.com/v19.0'
+const BASE = 'https://graph.facebook.com/v25.0'
 
 function getCreds() {
   const token = process.env.INSTAGRAM_ACCESS_TOKEN
@@ -14,6 +14,36 @@ export interface PublicarPayload {
   imagenUrl: string          // URL pública accesible por Meta
   caption: string
   imagenesExtra?: string[]   // Para carrusel
+}
+
+// Meta procesa cada imagen en forma asíncrona: publicar antes de que el container esté
+// FINISHED falla (sobre todo en carruseles). Espera hasta ~60s.
+async function esperarContainer(id: string, token: string): Promise<void> {
+  for (let i = 0; i < 30; i++) {
+    const { data } = await axios.get(`${BASE}/${id}`, { params: { fields: 'status_code,status', access_token: token } })
+    if (data.status_code === 'FINISHED') return
+    if (data.status_code === 'ERROR' || data.status_code === 'EXPIRED') {
+      throw new Error(`Instagram rechazó la imagen (${data.status_code}): ${data.status ?? ''}`)
+    }
+    await new Promise((r) => setTimeout(r, 2000))
+  }
+  throw new Error('Instagram tardó demasiado en procesar las imágenes')
+}
+
+/** Lectura de solo lectura del perfil — para mostrar en el panel si la conexión anda. */
+export async function estadoInstagram(): Promise<
+  { ok: true; username: string; nombre?: string; seguidores?: number; publicaciones?: number } | { ok: false; error: string }
+> {
+  try {
+    const { token, accountId } = getCreds()
+    const { data } = await axios.get(`${BASE}/${accountId}`, {
+      params: { fields: 'username,name,followers_count,media_count', access_token: token },
+    })
+    return { ok: true, username: data.username, nombre: data.name, seguidores: data.followers_count, publicaciones: data.media_count }
+  } catch (err: unknown) {
+    const e = err as { response?: { data?: { error?: { message?: string } } }; message?: string }
+    return { ok: false, error: e.response?.data?.error?.message ?? e.message ?? 'Error desconocido' }
+  }
 }
 
 // Publicar imagen simple
@@ -30,7 +60,8 @@ async function publicarImagen(payload: PublicarPayload): Promise<string> {
     }
   )
 
-  // 2. Publicar
+  // 2. Publicar (cuando Meta terminó de procesar la imagen)
+  await esperarContainer(media.id, token)
   const { data: published } = await axios.post(
     `${BASE}/${accountId}/media_publish`,
     { creation_id: media.id, access_token: token }
@@ -69,7 +100,9 @@ async function publicarCarrusel(payload: PublicarPayload): Promise<string> {
     }
   )
 
-  // 3. Publicar
+  // 3. Publicar (cuando Meta terminó de procesar todo)
+  await Promise.all(containerIds.map((id) => esperarContainer(id, token)))
+  await esperarContainer(carousel.id, token)
   const { data: published } = await axios.post(
     `${BASE}/${accountId}/media_publish`,
     { creation_id: carousel.id, access_token: token }

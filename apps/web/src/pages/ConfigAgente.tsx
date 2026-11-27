@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Bot, Save, Info, Globe } from 'lucide-react'
+import { Bot, Save, Info, Globe, Instagram } from 'lucide-react'
 import { api } from '../lib/api'
 
 const CLAVES = {
@@ -19,6 +19,14 @@ export default function ConfigAgente() {
   const [textoNosotros, setTextoNosotros] = useState('')
   const [textoServicios, setTextoServicios] = useState('')
   const [toast, setToast] = useState('')
+
+  const { data: ig, isLoading: igCargando } = useQuery<
+    { ok: true; username: string; seguidores?: number; publicaciones?: number } | { ok: false; error: string }
+  >({
+    queryKey: ['instagram-estado'],
+    queryFn: () => api.get('/config/instagram/estado').then((r) => r.data),
+    staleTime: 5 * 60 * 1000,
+  })
 
   const { data, isLoading } = useQuery<Record<string, string>>({
     queryKey: ['config'],
@@ -87,6 +95,24 @@ export default function ConfigAgente() {
         <p className="text-xs text-carbon">
           Cambios acá se aplican inmediatamente — no requieren reiniciar el sistema ni hacer deploy.
         </p>
+      </div>
+
+      <div className="card p-4 mb-6 flex items-center gap-3">
+        <Instagram size={18} className="text-piedra shrink-0" />
+        {igCargando ? (
+          <p className="text-sm text-piedra">Verificando conexión con Instagram…</p>
+        ) : ig?.ok ? (
+          <p className="text-sm text-carbon">
+            Instagram conectado como <strong>@{ig.username}</strong>
+            <span className="text-piedra">
+              {' '}· {ig.seguidores ?? 0} seguidores · {ig.publicaciones ?? 0} publicaciones
+            </span>
+          </p>
+        ) : (
+          <p className="text-sm text-red-700">
+            Instagram no conectado — {ig && !ig.ok ? ig.error : 'sin respuesta'}
+          </p>
+        )}
       </div>
 
       <div className="card p-6 space-y-6">

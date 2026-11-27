@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../index'
+import { estadoInstagram } from '../services/instagram'
 
 const router = Router()
 
@@ -27,6 +28,11 @@ export const DEFAULTS: Record<string, string> = {
   [CLAVES_CONFIG.TEXTO_NOSOTROS]: '',
   [CLAVES_CONFIG.TEXTO_SERVICIOS]: '',
 }
+
+// Estado de la conexión con Instagram (solo lectura)
+router.get('/instagram/estado', async (_req, res) => {
+  res.json(await estadoInstagram())
+})
 
 router.get('/', async (_req, res) => {
   const items = await prisma.configSistema.findMany()
