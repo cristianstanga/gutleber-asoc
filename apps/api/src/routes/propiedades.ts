@@ -485,6 +485,7 @@ async function datosIG(id: string) {
       tipo: prop.tipo, enAlquiler: prop.enAlquiler, enVenta: prop.enVenta,
       alquilerBase: prop.alquilerBase, valorVenta: prop.valorVenta, barrio: prop.barrio,
       superficie: prop.superficie, dormitorios: prop.dormitorios, banos: prop.banos, cochera: prop.cochera,
+      amenities: prop.amenities,
       fotos: prop.imagenes.map((i) => i.url),
     },
   }
@@ -496,10 +497,12 @@ router.post('/:id/instagram/preview', async (req, res) => {
   const r = await datosIG(req.params.id)
   if (!r) return res.status(404).json({ error: 'Propiedad no encontrada' })
   if (r.datos.fotos.length === 0) return res.status(400).json({ error: 'La propiedad no tiene fotos' })
+  // El precio en la placa es opcional (interruptor en la vista previa); por defecto va
+  const op = { mostrarPrecio: req.body?.mostrarPrecio !== false }
   try {
-    const placas = await generarCarruselIG(r.datos)
+    const placas = await generarCarruselIG(r.datos, op)
     const imagenes = placas.map((b) => guardarBuffer(b, 'jpg'))
-    const caption = captionIG({ ...r.datos, direccion: r.prop.direccion, descripcion: r.prop.descripcion })
+    const caption = captionIG({ ...r.datos, direccion: r.prop.direccion, descripcion: r.prop.descripcion }, op)
     res.json({ imagenes, caption })
   } catch (err: unknown) {
     res.status(500).json({ error: err instanceof Error ? err.message : 'Error generando las placas' })

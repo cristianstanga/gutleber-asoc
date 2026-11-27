@@ -1,16 +1,19 @@
 /**
  * Plantilla de placas para Instagram — carrusel 4:5 (1080×1350).
  *
- * Diseño aprobado por el cliente el 2026-11-27:
- *   1. Portada: primera foto a sangre, bloque oscuro arriba con
- *      TIPO EN OPERACIÓN / PRECIO (celeste suave) / línea / ZONA / 2 líneas de características.
- *   2. Fotos limpias: el resto de las fotos, sin texto.
+ * Diseño aprobado por el cliente (2026-11-27, revisión 2):
+ *   1. Portada: primera foto a sangre.
+ *      Arriba, sobre bloque oscuro: el NEGOCIO grande ("CASA EN ALQUILER" — es lo que la gente
+ *      tiene que detectar al pasar), el precio más chico en celeste suave (OPCIONAL, se elige
+ *      en la vista previa), línea y ZONA.
+ *      Abajo, sobre degradé oscuro: matriz 4×2 de comodidades con íconos y el logo.
+ *   2. Fotos limpias: el resto de las fotos, sin texto, con el logo abajo.
  *   3. Cierre: fondo negro con logo + WhatsApp + Instagram.
  *   El logo completo (wordmark oficial v2) va SIEMPRE abajo y centrado.
  *
  * Instagram solo acepta JPEG para publicar → todas las placas salen en JPEG.
  */
-import { createCanvas, loadImage, GlobalFonts, SKRSContext2D } from '@napi-rs/canvas'
+import { createCanvas, loadImage, GlobalFonts, SKRSContext2D, Image } from '@napi-rs/canvas'
 import sharp from 'sharp'
 import fs from 'fs'
 import path from 'path'
@@ -21,10 +24,12 @@ GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts/Poppins-Medium.ttf'), 'IGP
 GlobalFonts.registerFromPath(path.join(ASSETS, 'fonts/Poppins-Bold.ttf'), 'IGPopBold')
 
 const LOGO_BLANCO = path.join(ASSETS, 'img/logo-wordmark-blanco.png')
+const ICONOS_DIR = path.join(ASSETS, 'icons')
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads')
 
 const W = 1080
 const H = 1350
+const X = 80
 const BLANCO = '#F7F7F5'
 const GRIS = '#A0A0A0'
 const GRIS_OSC = '#2B2B2B'
@@ -34,6 +39,9 @@ export const ACENTO_REDES = '#9FD4EC'
 
 /** Máximo de Instagram: 10 imágenes por carrusel → portada + 8 fotos + cierre */
 const MAX_FOTOS = 9
+/** Matriz de comodidades: 4 columnas × 2 filas */
+const COLS = 4
+const MAX_COMODIDADES = 8
 
 const TIPO_LABEL: Record<string, string> = {
   CASA: 'CASA', DEPARTAMENTO: 'DEPARTAMENTO', LOCAL: 'LOCAL', TERRENO: 'TERRENO', OFICINA: 'OFICINA',
@@ -50,28 +58,57 @@ export interface DatosPlacasIG {
   dormitorios?: number | null
   banos?: number | null
   cochera?: boolean | null
+  amenities?: string[]
   fotos: string[] // URLs públicas (las del sistema se leen directo del disco)
 }
 
-const miles = (n: number) => Math.round(n).toLocaleString('es-AR')
+export interface OpcionesPlacasIG {
+  /** Si va el precio en la portada (default: sí) */
+  mostrarPrecio?: boolean
+}
 
-function textos(d: DatosPlacasIG) {
+interface Comodidad { icono: string; texto: string }
+
+const miles = (n: number) => Math.round(n).toLocaleString('es-AR')
+const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+
+/** Ícono para una comodidad escrita libremente (si no hay uno específico, un check) */
+function iconoPara(texto: string): string {
+  const t = sinTildes(texto)
+  const reglas: [RegExp, string][] = [
+    [/pileta|piscina/, 'pileta'], [/parrilla|quincho|asador/, 'parrilla'],
+    [/jardin|patio|parque|verde/, 'jardin'], [/balcon|terraza/, 'balcon'],
+    [/cochera|garage|garaje|estacionamiento/, 'cochera'],
+    [/segur|porter|vigil|alarma|camara/, 'seguridad'], [/amueb/, 'amueblado'],
+    [/ascensor/, 'ascensor'], [/aire|split/, 'aire'], [/calefac|estufa|losa radiante/, 'calefaccion'],
+    [/gimnasio|gym/, 'gimnasio'], [/\bsum\b|salon/, 'sum'],
+  ]
+  return reglas.find(([re]) => re.test(t))?.[1] ?? 'check'
+}
+
+function contenido(d: DatosPlacasIG) {
   const tipo = TIPO_LABEL[d.tipo] ?? d.tipo.toUpperCase()
   const operacion = d.enAlquiler && d.enVenta ? 'EN ALQUILER Y VENTA' : d.enVenta ? 'EN VENTA' : 'EN ALQUILER'
   // El precio mostrado prioriza alquiler; la venta se publica en dólares
-  let precio = 'CONSULTAR'
+  let precio: string | null = null
   let sufijo = ''
   if (d.enAlquiler && d.alquilerBase) { precio = `$${miles(d.alquilerBase)}`; sufijo = '/MES' }
   else if (d.enVenta && d.valorVenta) { precio = `U$S${miles(d.valorVenta)}` }
   const zona = d.barrio ? `${d.barrio.toUpperCase()} · POSADAS` : 'POSADAS, MISIONES'
-  const items: string[] = []
-  if (d.superficie) items.push(`${miles(d.superficie)} m²`)
-  if (d.dormitorios) items.push(`${d.dormitorios} ${d.dormitorios === 1 ? 'DORMITORIO' : 'DORMITORIOS'}`)
-  if (d.banos) items.push(`${d.banos} ${d.banos === 1 ? 'BAÑO' : 'BAÑOS'}`)
-  if (d.cochera) items.push('COCHERA')
-  // Siempre en 2 líneas como máximo (pedido del cliente)
-  const lineas = [items.slice(0, 2).join('  ·  '), items.slice(2, 4).join('  ·  ')].filter(Boolean)
-  return { titulo: `${tipo} ${operacion}`, precio, sufijo, zona, lineas }
+
+  // Datos de la ficha primero, después las comodidades cargadas (sin repetir), hasta 8
+  const comodidades: Comodidad[] = []
+  if (d.superficie) comodidades.push({ icono: 'superficie', texto: `${miles(d.superficie)} m²` })
+  if (d.dormitorios) comodidades.push({ icono: 'dormitorio', texto: `${d.dormitorios} ${d.dormitorios === 1 ? 'dormitorio' : 'dormitorios'}` })
+  if (d.banos) comodidades.push({ icono: 'bano', texto: `${d.banos} ${d.banos === 1 ? 'baño' : 'baños'}` })
+  if (d.cochera) comodidades.push({ icono: 'cochera', texto: 'Cochera' })
+  for (const a of d.amenities ?? []) {
+    const icono = iconoPara(a)
+    if (icono === 'cochera' && d.cochera) continue
+    if (comodidades.some((c) => sinTildes(c.texto) === sinTildes(a))) continue
+    comodidades.push({ icono, texto: a })
+  }
+  return { negocio: `${tipo} ${operacion}`, precio, sufijo, zona, comodidades: comodidades.slice(0, MAX_COMODIDADES) }
 }
 
 export async function leerFoto(url: string): Promise<Buffer> {
@@ -96,66 +133,127 @@ function sombra(ctx: SKRSContext2D, on: boolean) {
   ctx.shadowOffsetY = on ? 3 : 0
 }
 
-function ajustarFuente(ctx: SKRSContext2D, texto: string, fuente: string, max: number, ancho: number) {
+function ajustarFuente(ctx: SKRSContext2D, texto: string, fuente: string, max: number, ancho: number, min = 20) {
   let t = max
-  do { ctx.font = `${t}px ${fuente}`; t -= 2 } while (ctx.measureText(texto).width > ancho && t > 20)
+  do { ctx.font = `${t}px ${fuente}`; t -= 2 } while (ctx.measureText(texto).width > ancho && t > min)
 }
 
-let logoCache: Awaited<ReturnType<typeof loadImage>> | null = null
-async function logo() {
+let logoCache: Image | null = null
+async function logo(): Promise<Image> {
   if (!logoCache) logoCache = await loadImage(fs.readFileSync(LOGO_BLANCO))
   return logoCache
 }
 
-async function logoAbajo(ctx: SKRSContext2D) {
-  const g = ctx.createLinearGradient(0, H - 300, 0, H)
-  g.addColorStop(0, 'rgba(18,18,18,0)'); g.addColorStop(1, 'rgba(18,18,18,0.6)')
-  ctx.fillStyle = g; ctx.fillRect(0, H - 300, W, 300)
+const iconoCache = new Map<string, Image>()
+async function icono(nombre: string): Promise<Image> {
+  const clave = `${nombre}`
+  const enCache = iconoCache.get(clave)
+  if (enCache) return enCache
+  const archivo = path.join(ICONOS_DIR, `${nombre}.svg`)
+  const svg = fs.readFileSync(fs.existsSync(archivo) ? archivo : path.join(ICONOS_DIR, 'check.svg'), 'utf8')
+    .replace(/stroke="#[0-9A-Fa-f]+"/, `stroke="${BLANCO}"`)
+  const img = await loadImage(Buffer.from(svg))
+  iconoCache.set(clave, img)
+  return img
+}
+
+function degradeArriba(ctx: SKRSContext2D, alto: number) {
+  // Bloque oscuro parejo detrás del texto, con corte corto hacia la foto
+  const g = ctx.createLinearGradient(0, 0, 0, alto)
+  g.addColorStop(0, 'rgba(18,18,18,0.94)'); g.addColorStop(0.7, 'rgba(18,18,18,0.86)')
+  g.addColorStop(0.87, 'rgba(18,18,18,0.35)'); g.addColorStop(1, 'rgba(18,18,18,0)')
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, alto)
+}
+
+function degradeAbajo(ctx: SKRSContext2D, alto: number, opacidad: number) {
+  const g = ctx.createLinearGradient(0, H - alto, 0, H)
+  g.addColorStop(0, 'rgba(18,18,18,0)')
+  g.addColorStop(0.3, `rgba(18,18,18,${opacidad * 0.75})`)
+  g.addColorStop(1, `rgba(18,18,18,${opacidad})`)
+  ctx.fillStyle = g; ctx.fillRect(0, H - alto, W, alto)
+}
+
+async function dibujarLogo(ctx: SKRSContext2D) {
   const lg = await logo()
   const ancho = 340, alto = (ancho * lg.height) / lg.width
   sombra(ctx, true)
-  ctx.drawImage(lg, (W - ancho) / 2, H - 70 - alto, ancho, alto)
+  ctx.drawImage(lg, (W - ancho) / 2, H - 64 - alto, ancho, alto)
   sombra(ctx, false)
 }
 
-async function portada(d: DatosPlacasIG, foto: Buffer): Promise<Buffer> {
+/** Matriz 4×2: ícono arriba, texto abajo (hasta 2 renglones), centrado en cada celda */
+async function matrizComodidades(ctx: SKRSContext2D, items: Comodidad[], yInicio: number) {
+  const anchoCelda = (W - 2 * X) / COLS
+  const altoFila = 128
+  ctx.textAlign = 'center'
+  for (let i = 0; i < items.length; i++) {
+    const col = i % COLS, fila = Math.floor(i / COLS)
+    const cx = X + col * anchoCelda + anchoCelda / 2
+    const y = yInicio + fila * altoFila
+    sombra(ctx, true)
+    ctx.drawImage(await icono(items[i].icono), cx - 24, y, 48, 48)
+    ctx.fillStyle = BLANCO
+    const texto = items[i].texto
+    ajustarFuente(ctx, texto, 'IGPopMed', 27, anchoCelda - 16, 22)
+    if (ctx.measureText(texto).width <= anchoCelda - 16) {
+      ctx.fillText(texto, cx, y + 86)
+    } else {
+      // No entra ni achicando: se parte en 2 renglones
+      const palabras = texto.split(' ')
+      const mitad = Math.ceil(palabras.length / 2)
+      ctx.fillText(palabras.slice(0, mitad).join(' '), cx, y + 80)
+      ctx.fillText(palabras.slice(mitad).join(' '), cx, y + 108)
+    }
+    sombra(ctx, false)
+  }
+  ctx.textAlign = 'left'
+}
+
+async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG): Promise<Buffer> {
   const c = createCanvas(W, H)
   const ctx = c.getContext('2d')
   await fondoFoto(ctx, foto)
 
-  // Bloque oscuro parejo detrás del texto, con corte corto hacia la foto
-  const g = ctx.createLinearGradient(0, 0, 0, 640)
-  g.addColorStop(0, 'rgba(18,18,18,0.94)'); g.addColorStop(0.68, 'rgba(18,18,18,0.86)')
-  g.addColorStop(0.86, 'rgba(18,18,18,0.35)'); g.addColorStop(1, 'rgba(18,18,18,0)')
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, 640)
+  const t = contenido(d)
+  const conPrecio = op.mostrarPrecio !== false && !!t.precio
+  const ANCHO = W - 2 * X
 
-  const t = textos(d)
-  const X = 80, ANCHO = W - 2 * X
+  // ── Arriba: negocio / precio / línea / zona ──
+  degradeArriba(ctx, conPrecio ? 520 : 430)
   sombra(ctx, true)
   ctx.fillStyle = BLANCO
-  ajustarFuente(ctx, t.titulo, 'IGPopMed', 58, ANCHO)
-  ctx.fillText(t.titulo, X, 118)
+  ajustarFuente(ctx, t.negocio, 'IGPopBold', 96, ANCHO)
+  let y = 150
+  ctx.fillText(t.negocio, X - 3, y)
 
-  ctx.fillStyle = ACENTO_REDES
-  ctx.font = '44px IGPopBold'
-  const wSuf = t.sufijo ? ctx.measureText(t.sufijo).width + 12 : 0
-  ajustarFuente(ctx, t.precio, 'IGPopBold', 132, ANCHO - wSuf)
-  ctx.fillText(t.precio, X - 4, 245)
-  if (t.sufijo) {
-    const wp = ctx.measureText(t.precio).width
-    ctx.font = '44px IGPopBold'
-    ctx.fillText(t.sufijo, X + wp + 12, 245)
+  if (conPrecio && t.precio) {
+    y += 92
+    ctx.fillStyle = ACENTO_REDES
+    ctx.font = '36px IGPopBold'
+    const wSuf = t.sufijo ? ctx.measureText(t.sufijo).width + 10 : 0
+    ajustarFuente(ctx, t.precio, 'IGPopBold', 76, ANCHO - wSuf)
+    ctx.fillText(t.precio, X - 2, y)
+    if (t.sufijo) {
+      const wp = ctx.measureText(t.precio).width
+      ctx.font = '36px IGPopBold'
+      ctx.fillText(t.sufijo, X + wp + 10, y)
+    }
   }
 
   ctx.fillStyle = BLANCO
-  ctx.fillRect(X, 280, 240, 4)
-  ajustarFuente(ctx, t.zona, 'IGPopMed', 58, ANCHO)
-  ctx.fillText(t.zona, X, 358)
-  ctx.font = '36px IGPopReg'
-  t.lineas.forEach((l, i) => ctx.fillText(l, X, 415 + i * 47))
+  ctx.fillRect(X, y + 38, 240, 4)
+  ajustarFuente(ctx, t.zona, 'IGPopMed', 50, ANCHO)
+  ctx.fillText(t.zona, X, y + 108)
   sombra(ctx, false)
 
-  await logoAbajo(ctx)
+  // ── Abajo: matriz de comodidades + logo ──
+  const filas = Math.ceil(t.comodidades.length / COLS)
+  const altoMatriz = filas * 128
+  const yMatriz = H - 64 - 92 - 40 - altoMatriz // logo (~92) + aire
+  degradeAbajo(ctx, altoMatriz + 330, 0.9)
+  if (filas > 0) await matrizComodidades(ctx, t.comodidades, yMatriz)
+  await dibujarLogo(ctx)
+
   return c.encode('jpeg', 90)
 }
 
@@ -163,7 +261,8 @@ async function fotoLimpia(foto: Buffer): Promise<Buffer> {
   const c = createCanvas(W, H)
   const ctx = c.getContext('2d')
   await fondoFoto(ctx, foto)
-  await logoAbajo(ctx)
+  degradeAbajo(ctx, 300, 0.6)
+  await dibujarLogo(ctx)
   return c.encode('jpeg', 90)
 }
 
@@ -189,25 +288,29 @@ async function cierre(): Promise<Buffer> {
 }
 
 /** Genera el carrusel completo (JPEG). La primera foto es la portada. */
-export async function generarCarruselIG(d: DatosPlacasIG): Promise<Buffer[]> {
+export async function generarCarruselIG(d: DatosPlacasIG, op: OpcionesPlacasIG = {}): Promise<Buffer[]> {
   if (d.fotos.length === 0) throw new Error('La propiedad no tiene fotos')
   const fotos = await Promise.all(d.fotos.slice(0, MAX_FOTOS).map(leerFoto))
   const [primera, ...resto] = fotos
-  const placas = [await portada(d, primera)]
+  const placas = [await portada(d, primera, op)]
   for (const f of resto) placas.push(await fotoLimpia(f))
   placas.push(await cierre())
   return placas
 }
 
 /** Texto del posteo (editable en el panel antes de publicar) */
-export function captionIG(d: DatosPlacasIG & { direccion: string; descripcion?: string | null }): string {
-  const t = textos(d)
-  const titulo = t.titulo.charAt(0) + t.titulo.slice(1).toLowerCase()
+export function captionIG(
+  d: DatosPlacasIG & { direccion: string; descripcion?: string | null },
+  op: OpcionesPlacasIG = {},
+): string {
+  const t = contenido(d)
+  const negocio = t.negocio.charAt(0) + t.negocio.slice(1).toLowerCase()
+  const conPrecio = op.mostrarPrecio !== false && !!t.precio
   return [
-    `🏠 ${titulo}`,
+    `🏠 ${negocio}`,
     `📍 ${d.direccion}${d.barrio ? ` — ${d.barrio}` : ''}, Posadas`,
-    t.precio !== 'CONSULTAR' ? `💰 ${t.precio}${t.sufijo ? ' por mes' : ''}` : '',
-    t.lineas.length ? `📐 ${t.lineas.join('  ·  ').toLowerCase()}` : '',
+    conPrecio ? `💰 ${t.precio}${t.sufijo ? ' por mes' : ''}` : '',
+    t.comodidades.length ? `✔️ ${t.comodidades.map((c) => c.texto).join(' · ')}` : '',
     d.descripcion ? `\n${d.descripcion}` : '',
     '',
     '📲 Consultas por WhatsApp al 376 541-0765',

@@ -54,7 +54,8 @@ export default function Propiedades() {
   const [detalle, setDetalle] = useState<Propiedad | null>(null)
   const [toast, setToast] = useState('')
   const [publicando, setPublicando] = useState<string | null>(null)
-  const [previewIG, setPreviewIG] = useState<{ prop: Propiedad; imagenes: string[]; caption: string } | null>(null)
+  const [previewIG, setPreviewIG] = useState<{ prop: Propiedad; imagenes: string[]; caption: string; mostrarPrecio: boolean } | null>(null)
+  const [regenerandoIG, setRegenerandoIG] = useState(false)
   const [confirmandoIG, setConfirmandoIG] = useState(false)
   const [sincronizandoCatalogo, setSincronizandoCatalogo] = useState(false)
   const [modalCatalogo, setModalCatalogo] = useState(false)
@@ -191,13 +192,28 @@ export default function Propiedades() {
     if (p.imagenes.length === 0) { mostrarToast('Primero subí al menos una foto'); return }
     setPublicando(p.id)
     try {
-      const { data } = await api.post(`/propiedades/${p.id}/instagram/preview`)
-      setPreviewIG({ prop: p, imagenes: data.imagenes, caption: data.caption })
+      const { data } = await api.post(`/propiedades/${p.id}/instagram/preview`, { mostrarPrecio: true })
+      setPreviewIG({ prop: p, imagenes: data.imagenes, caption: data.caption, mostrarPrecio: true })
     } catch (e: unknown) {
       const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error generando las placas'
       mostrarToast(msg)
     } finally {
       setPublicando(null)
+    }
+  }
+
+  // Interruptor "precio en la placa": regenera la vista previa con o sin precio
+  async function cambiarPrecioIG(mostrarPrecio: boolean) {
+    if (!previewIG) return
+    setRegenerandoIG(true)
+    try {
+      const { data } = await api.post(`/propiedades/${previewIG.prop.id}/instagram/preview`, { mostrarPrecio })
+      setPreviewIG({ ...previewIG, imagenes: data.imagenes, caption: data.caption, mostrarPrecio })
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error generando las placas'
+      mostrarToast(msg)
+    } finally {
+      setRegenerandoIG(false)
     }
   }
 
@@ -227,10 +243,25 @@ export default function Propiedades() {
         <h3 className="font-semibold text-carbon mb-1 flex items-center gap-2">
           <Instagram size={16} /> Vista previa — {previewIG.prop.direccion}
         </h3>
-        <p className="text-xs text-piedra mb-4">
+        <p className="text-xs text-piedra mb-3">
           Así se va a ver el carrusel ({previewIG.imagenes.length} imágenes). Revisá el texto antes de publicar.
         </p>
-        <div className="flex gap-3 overflow-x-auto pb-3 mb-4">
+        <label className="flex items-center gap-3 mb-4 cursor-pointer select-none w-fit">
+          <button
+            type="button"
+            role="switch"
+            aria-checked={previewIG.mostrarPrecio}
+            disabled={regenerandoIG || confirmandoIG}
+            onClick={() => cambiarPrecioIG(!previewIG.mostrarPrecio)}
+            className={`relative w-10 h-6 rounded-full transition-colors disabled:opacity-50 ${previewIG.mostrarPrecio ? 'bg-carbon' : 'bg-gray-300'}`}
+          >
+            <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white shadow transition-transform ${previewIG.mostrarPrecio ? 'translate-x-4' : ''}`} />
+          </button>
+          <span className="text-sm text-carbon">
+            {regenerandoIG ? 'Regenerando placas…' : previewIG.mostrarPrecio ? 'Precio visible en la placa' : 'Sin precio en la placa'}
+          </span>
+        </label>
+        <div className={`flex gap-3 overflow-x-auto pb-3 mb-4 transition-opacity ${regenerandoIG ? 'opacity-40' : ''}`}>
           {previewIG.imagenes.map((url, i) => (
             <a key={url} href={url} target="_blank" rel="noreferrer" className="shrink-0">
               <img src={url} alt={`Placa ${i + 1}`} className="h-72 w-auto rounded-lg border border-gray-200" />
@@ -249,7 +280,7 @@ export default function Propiedades() {
           <button onClick={() => setPreviewIG(null)} disabled={confirmandoIG} className="btn-secondary flex-1">
             Cancelar
           </button>
-          <button onClick={confirmarPublicacionIG} disabled={confirmandoIG} className="btn-primary flex-1">
+          <button onClick={confirmarPublicacionIG} disabled={confirmandoIG || regenerandoIG} className="btn-primary flex-1">
             {confirmandoIG ? 'Publicando… (puede tardar 1 minuto)' : 'Publicar en Instagram'}
           </button>
         </div>
