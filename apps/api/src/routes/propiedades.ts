@@ -2,8 +2,9 @@ import { Router } from 'express'
 import fs from 'fs'
 import path from 'path'
 import { prisma } from '../index'
-import { upload, uploadVideo, uploadTour360, getPublicUrl } from '../services/upload'
+import { upload, uploadVideo, uploadTour360, getPublicUrl, guardarBuffer } from '../services/upload'
 import { publicarPropiedad } from '../services/instagram'
+import { generarCarruselIG, captionIG } from '../services/placas-ig'
 import { generarTarjeta } from '../services/tarjeta'
 import { sendImage } from '../services/whatsapp-meta'
 import { AuthRequest, requireAdmin } from '../middleware/auth'
@@ -472,50 +473,62 @@ router.post('/:id/tarjeta/whatsapp', async (req, res) => {
 
 // ─── Instagram ────────────────────────────────────────────────────────────────
 
-router.post('/:id/publicar-instagram', async (req, res) => {
+async function datosIG(id: string) {
   const prop = await prisma.propiedad.findUnique({
-    where: { id: req.params.id },
+    where: { id },
     include: { imagenes: { orderBy: { orden: 'asc' } } },
   })
-  if (!prop) return res.status(404).json({ error: 'Propiedad no encontrada' })
-  if (prop.imagenes.length === 0) return res.status(400).json({ error: 'La propiedad no tiene imágenes' })
+  if (!prop) return null
+  return {
+    prop,
+    datos: {
+      tipo: prop.tipo, enAlquiler: prop.enAlquiler, enVenta: prop.enVenta,
+      alquilerBase: prop.alquilerBase, valorVenta: prop.valorVenta, barrio: prop.barrio,
+      superficie: prop.superficie, dormitorios: prop.dormitorios, banos: prop.banos, cochera: prop.cochera,
+      fotos: prop.imagenes.map((i) => i.url),
+    },
+  }
+}
 
-  const { captionExtra } = req.body
+// Vista previa: genera el carrusel con la plantilla de marca y devuelve las URLs + el texto sugerido.
+// No publica nada — el operador revisa y después llama a publicar-instagram con estas imágenes.
+router.post('/:id/instagram/preview', async (req, res) => {
+  const r = await datosIG(req.params.id)
+  if (!r) return res.status(404).json({ error: 'Propiedad no encontrada' })
+  if (r.datos.fotos.length === 0) return res.status(400).json({ error: 'La propiedad no tiene fotos' })
+  try {
+    const placas = await generarCarruselIG(r.datos)
+    const imagenes = placas.map((b) => guardarBuffer(b, 'jpg'))
+    const caption = captionIG({ ...r.datos, direccion: r.prop.direccion, descripcion: r.prop.descripcion })
+    res.json({ imagenes, caption })
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Error generando las placas' })
+  }
+})
 
-  const montoStr = prop.enAlquiler && prop.alquilerBase
-    ? `💰 Alquiler: $${prop.alquilerBase.toLocaleString('es-AR')} ARS`
-    : prop.enVenta && prop.valorVenta
-    ? `💰 Venta: USD ${prop.valorVenta.toLocaleString('es-AR')}`
-    : ''
+router.post('/:id/publicar-instagram', async (req, res) => {
+  const r = await datosIG(req.params.id)
+  if (!r) return res.status(404).json({ error: 'Propiedad no encontrada' })
 
-  const superficieStr = prop.superficie ? `📐 ${prop.superficie} m²` : ''
-
-  const caption = [
-    `🏠 ${prop.direccion}`,
-    superficieStr,
-    montoStr,
-    prop.descripcion || '',
-    captionExtra || '',
-    '',
-    '📲 Consultá por WhatsApp',
-    '#gutleber #propiedades #posadas #misiones #alquiler #inmobiliaria',
-  ]
-    .filter(Boolean)
-    .join('\n')
+  const { imagenes, caption } = req.body as { imagenes?: string[]; caption?: string }
+  // Solo se publican imágenes generadas por el propio sistema (no URLs arbitrarias)
+  const base = `${process.env.PUBLIC_URL || ''}/uploads/`
+  if (!Array.isArray(imagenes) || imagenes.length === 0 || imagenes.length > 10 ||
+      !imagenes.every((u) => typeof u === 'string' && u.startsWith(base) && u.endsWith('.jpg'))) {
+    return res.status(400).json({ error: 'Generá la vista previa antes de publicar' })
+  }
+  if (typeof caption !== 'string' || caption.length > 2200) {
+    return res.status(400).json({ error: 'El texto del posteo es inválido (máx. 2200 caracteres)' })
+  }
 
   try {
-    const [primera, ...resto] = prop.imagenes
-    const postId = await publicarPropiedad({
-      imagenUrl: primera.url,
-      caption,
-      imagenesExtra: resto.map((i) => i.url),
-    })
-
-    await prisma.propiedad.update({ where: { id: prop.id }, data: { instagramPostId: postId } })
+    const [primera, ...resto] = imagenes
+    const postId = await publicarPropiedad({ imagenUrl: primera, caption, imagenesExtra: resto })
+    await prisma.propiedad.update({ where: { id: r.prop.id }, data: { instagramPostId: postId } })
     res.json({ ok: true, postId })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Error desconocido'
-    res.status(500).json({ error: msg })
+    const e = err as { response?: { data?: { error?: { message?: string } } }; message?: string }
+    res.status(500).json({ error: e.response?.data?.error?.message ?? e.message ?? 'Error desconocido' })
   }
 })
 

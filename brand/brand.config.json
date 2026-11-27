@@ -24,7 +24,13 @@
   "tipografia": {
     "display": "Poppins",
     "cuerpo": "Poppins, system-ui",
-    "pesos_usados": [300, 400, 500, 600, 700],
+    "pesos_usados": [
+      300,
+      400,
+      500,
+      600,
+      700
+    ],
     "carga": "Google Fonts (https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700)",
     "decision_2026_09_28": "El manual (pág. 8) propone Arial, pero lo aclara explícitamente como 'familia de apoyo propuesta... no identificada como la fuente original del logotipo' — no es una restricción dura como las de color/logo. Comparamos Arial Bold vs Poppins Bold en el flyer de placas el mismo día y el cliente eligió Poppins ('más linda'). Se mantiene Poppins en todo el sistema por esa decisión explícita, no por descuido del manual."
   },
@@ -37,7 +43,7 @@
   "contacto": {
     "whatsapp_display": "+54 9 3765 41-0765",
     "whatsapp_wa_me": "5493765410765",
-    "instagram_handle": "@gutleberasociados",
+    "instagram_handle": "@gutleberyco",
     "whatsapp_integracion": "apps/api/src/services/whatsapp-meta.ts (Meta Cloud API oficial)",
     "nota": "El handle de Instagram y el dominio (gutleberyasociados.com) NO se tocaron en este rebrand — son decisiones de contenido/infraestructura separadas, pendientes de confirmar con el cliente."
   },
@@ -47,5 +53,12 @@
     "no_usar": "Ninguna paleta de color anterior: azul petróleo #0D3B4E/acero #7FA1BB (2026-07 a 2026-09), navy #0F172A/copper #B45309, tierra Carbón/Piedra/Arena/Crema del brief original, dorado/champagne (retirado 2026-07-06, sigue retirado). Tampoco 'Negocios Inmobiliarios' ni 'Inmobiliaria Boutique' como descriptor — ahora es 'Bienes Raíces'.",
     "unico_pendiente_real": "Las 4 plantillas de WhatsApp ya aprobadas en Meta fueron editadas a 'Gutleber & Co.' y están en revisión (PENDING) — hasta que Meta apruebe, apps/api/src/routes/inbox.ts y apps/web/src/pages/Personas.tsx siguen mostrando 'Gutleber & Asoc.' a propósito, porque es lo que el cliente realmente recibe todavía. No tocar ahí hasta confirmar la aprobación.",
     "documento_referencia_viejo": "brand/manual/Gutleber_Manual_Identidad_Visual.pdf — DESACTUALIZADO (marca azul anterior), reemplazado como fuente de verdad por Gutleber_Co_Manual_de_Marca.pdf V1.0. Pendiente de borrar el PDF viejo del repo."
+  },
+  "redes": {
+    "acento": "#9FD4EC",
+    "acento_nombre": "Celeste suave",
+    "uso": "Solo en placas de redes sociales (precio en la portada y WhatsApp en la placa de cierre). No usar en el panel ni en el sitio: la identidad sigue siendo monocromática.",
+    "aprobado": "2026-11-27",
+    "plantilla_instagram": "apps/api/src/services/placas-ig.ts — carrusel 4:5 (1080×1350): portada con bloque oscuro arriba + fotos limpias + cierre de contacto; logo completo siempre abajo y centrado"
   }
 }

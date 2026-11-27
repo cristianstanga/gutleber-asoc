@@ -54,6 +54,8 @@ export default function Propiedades() {
   const [detalle, setDetalle] = useState<Propiedad | null>(null)
   const [toast, setToast] = useState('')
   const [publicando, setPublicando] = useState<string | null>(null)
+  const [previewIG, setPreviewIG] = useState<{ prop: Propiedad; imagenes: string[]; caption: string } | null>(null)
+  const [confirmandoIG, setConfirmandoIG] = useState(false)
   const [sincronizandoCatalogo, setSincronizandoCatalogo] = useState(false)
   const [modalCatalogo, setModalCatalogo] = useState(false)
   const [numeroCatalogo, setNumeroCatalogo] = useState('')
@@ -184,20 +186,76 @@ export default function Propiedades() {
     }
   }
 
+  // Paso 1: genera el carrusel con la plantilla de marca y lo muestra — no publica nada
   async function publicarInstagram(p: Propiedad) {
     if (p.imagenes.length === 0) { mostrarToast('Primero subí al menos una foto'); return }
     setPublicando(p.id)
     try {
-      await api.post(`/propiedades/${p.id}/publicar-instagram`)
-      qc.invalidateQueries({ queryKey: ['propiedades'] })
-      mostrarToast('✅ Publicado en Instagram')
+      const { data } = await api.post(`/propiedades/${p.id}/instagram/preview`)
+      setPreviewIG({ prop: p, imagenes: data.imagenes, caption: data.caption })
     } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error al publicar'
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error generando las placas'
       mostrarToast(msg)
     } finally {
       setPublicando(null)
     }
   }
+
+  // Paso 2: el operador revisó las placas y el texto → publica
+  async function confirmarPublicacionIG() {
+    if (!previewIG) return
+    setConfirmandoIG(true)
+    try {
+      await api.post(`/propiedades/${previewIG.prop.id}/publicar-instagram`, {
+        imagenes: previewIG.imagenes,
+        caption: previewIG.caption,
+      })
+      qc.invalidateQueries({ queryKey: ['propiedades'] })
+      setPreviewIG(null)
+      mostrarToast('✅ Publicado en Instagram')
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error al publicar'
+      mostrarToast(msg)
+    } finally {
+      setConfirmandoIG(false)
+    }
+  }
+
+  const ModalIG = previewIG && (
+    <div className="fixed inset-0 bg-black/60 flex items-end sm:items-center justify-center z-50 p-4">
+      <div className="bg-white rounded-xl p-5 w-full max-w-3xl shadow-xl max-h-[92vh] overflow-y-auto">
+        <h3 className="font-semibold text-carbon mb-1 flex items-center gap-2">
+          <Instagram size={16} /> Vista previa — {previewIG.prop.direccion}
+        </h3>
+        <p className="text-xs text-piedra mb-4">
+          Así se va a ver el carrusel ({previewIG.imagenes.length} imágenes). Revisá el texto antes de publicar.
+        </p>
+        <div className="flex gap-3 overflow-x-auto pb-3 mb-4">
+          {previewIG.imagenes.map((url, i) => (
+            <a key={url} href={url} target="_blank" rel="noreferrer" className="shrink-0">
+              <img src={url} alt={`Placa ${i + 1}`} className="h-72 w-auto rounded-lg border border-gray-200" />
+            </a>
+          ))}
+        </div>
+        <label className="form-label">Texto del posteo</label>
+        <textarea
+          value={previewIG.caption}
+          onChange={(e) => setPreviewIG({ ...previewIG, caption: e.target.value })}
+          rows={9}
+          maxLength={2200}
+          className="input w-full text-sm mb-4"
+        />
+        <div className="flex gap-2">
+          <button onClick={() => setPreviewIG(null)} disabled={confirmandoIG} className="btn-secondary flex-1">
+            Cancelar
+          </button>
+          <button onClick={confirmarPublicacionIG} disabled={confirmandoIG} className="btn-primary flex-1">
+            {confirmandoIG ? 'Publicando… (puede tardar 1 minuto)' : 'Publicar en Instagram'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
 
   // Modal catálogo WA (sincronización completa)
   const ModalCatalogo = modalCatalogo && (
@@ -318,6 +376,7 @@ export default function Propiedades() {
     return (
       <div className="p-4 md:p-8">
         {ModalCatalogo}
+        {ModalIG}
         {ModalCompartir}
         {toast && <div className="fixed top-4 right-4 bg-carbon text-white px-4 py-2 rounded shadow-lg text-sm z-50">{toast}</div>}
 
@@ -590,14 +649,12 @@ export default function Propiedades() {
                 className="btn-secondary w-full flex items-center justify-center gap-2"
               >
                 <Instagram size={15} />
-                {publicando === prop.id ? 'Publicando...' : 'Publicar en Instagram'}
+                {publicando === prop.id ? 'Generando placas…' : 'Publicar en Instagram'}
               </button>
               <p className="text-[11px] text-muted text-center">
                 {prop.imagenes.length === 0
                   ? 'Subí fotos primero'
-                  : prop.imagenes.length === 1
-                  ? 'Imagen simple'
-                  : `Carrusel (${prop.imagenes.length} fotos)`}
+                  : `Carrusel: portada + ${Math.min(prop.imagenes.length, 9) - 1} fotos + contacto`}
               </p>
               {prop.instagramPostId && (
                 <p className="text-[11px] text-green-600 text-center">✓ Ya publicada</p>
@@ -620,6 +677,7 @@ export default function Propiedades() {
   return (
     <div className="p-4 md:p-8">
       {ModalCatalogo}
+      {ModalIG}
       {ModalCompartir}
       {toast && <div className="fixed top-4 right-4 bg-carbon text-white px-4 py-2 rounded shadow-lg text-sm z-50">{toast}</div>}
 
