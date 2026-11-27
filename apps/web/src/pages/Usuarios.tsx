@@ -71,17 +71,6 @@ export default function Usuarios() {
     onError: () => setSeedMsg('❌ Error al crear datos demo'),
   })
 
-  const seedReal = useMutation({
-    mutationFn: () => api.post('/seed-real').then(r => r.data),
-    onSuccess: (data) => {
-      setSeedMsg(data.ok
-        ? `✅ Creados: Cintia (${data.usuarios.admin.email} / ${data.usuarios.admin.password}) · Cristian (${data.usuarios.propietario.email} / ${data.usuarios.propietario.password}) · ${data.propiedades} propiedades · $${data.totalAlquiler}/mes`
-        : `❌ ${data.error}`)
-      qc.invalidateQueries({ queryKey: ['usuarios'] })
-    },
-    onError: () => setSeedMsg('❌ Error al crear datos reales'),
-  })
-
   function abrir(target: 'create' | Usuario) {
     setModal(target)
     setShowPass(false)
@@ -117,14 +106,6 @@ export default function Usuarios() {
           <p className="text-piedra text-sm mt-0.5">Accesos al sistema · {usuarios.length} usuarios</p>
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={() => seedReal.mutate()}
-            disabled={seedReal.isPending}
-            className="flex items-center gap-2 px-3 py-2 rounded text-xs font-semibold bg-petroleo text-white hover:bg-petroleo/90 transition-colors"
-          >
-            <FlaskConical size={14} />
-            {seedReal.isPending ? 'Creando...' : 'Cargar datos reales'}
-          </button>
           <button
             onClick={() => seedDemo.mutate()}
             disabled={seedDemo.isPending}

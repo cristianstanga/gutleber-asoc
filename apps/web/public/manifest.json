@@ -1,23 +1,28 @@
 {
-  "name": "Gutleber & Asoc.",
-  "short_name": "Gutleber",
-  "description": "CRM inmobiliario — Gutleber & Asoc.",
+  "name": "Gutleber & Co.",
+  "short_name": "Gutleber & Co.",
+  "description": "Sistema de gestión — Gutleber & Co. Bienes Raíces",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#1a1714",
-  "theme_color": "#1a1714",
+  "background_color": "#121212",
+  "theme_color": "#121212",
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/emblema.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
     },
     {
-      "src": "/favicon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml"
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

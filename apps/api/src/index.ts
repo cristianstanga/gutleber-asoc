@@ -29,7 +29,7 @@ import seedDemoRouter from './routes/seed-demo'
 import seedRealRouter from './routes/seed-real'
 import webhookWhatsappRouter from './routes/webhook-whatsapp'
 import { initCron } from './services/cron'
-import { authMiddleware, requireAdminOrOperador } from './middleware/auth'
+import { authMiddleware, requireAdmin, requireAdminOrOperador } from './middleware/auth'
 
 export const prisma = new PrismaClient()
 export const logger = pino({ transport: { target: 'pino-pretty' } })
@@ -76,8 +76,14 @@ app.use('/api/config', authMiddleware, requireAdminOrOperador, configRouter)
 app.use('/api/blog', authMiddleware, requireAdminOrOperador, blogRouter)
 app.use('/api/visitas', authMiddleware, requireAdminOrOperador, visitasRouter)
 app.use('/api/stats', authMiddleware, requireAdminOrOperador, statsRouter)
-app.use('/api/seed-demo', authMiddleware, seedDemoRouter)
-app.use('/api/seed-real', authMiddleware, seedRealRouter)
+app.use('/api/seed-demo', authMiddleware, requireAdmin, seedDemoRouter)
+// seed-real BORRA toda la data operativa: solo admin y bloqueado en producción salvo ALLOW_SEED_REAL=true
+app.use('/api/seed-real', authMiddleware, requireAdmin, (_req, res, next) => {
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_SEED_REAL !== 'true') {
+    return res.status(403).json({ ok: false, error: 'Deshabilitado en producción: borra todos los datos reales' })
+  }
+  next()
+}, seedRealRouter)
 
 async function fixImageUrls() {
   // Reemplaza URLs viejas (https://automatizapp.pro/uploads/) por la URL correcta (https://app.automatizapp.pro/uploads/)
