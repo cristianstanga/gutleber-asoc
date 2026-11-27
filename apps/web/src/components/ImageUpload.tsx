@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { Upload, Trash2, Play, Image as ImageIcon, Video, View } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Upload, Trash2, Play, Image as ImageIcon, Video, View, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { confirmarSiNoSonPanoramicas } from '../lib/checkPanorama'
@@ -26,6 +26,29 @@ export default function ImageUpload({ propiedadId, imagenes, videos = [], tours3
   const [errorImg, setErrorImg] = useState('')
   const [errorVid, setErrorVid] = useState('')
   const [errorTour, setErrorTour] = useState('')
+
+  // Orden local de las fotos (se ve al instante; se guarda en el servidor)
+  const [orden, setOrden] = useState<Imagen[]>(imagenes)
+  const [arrastrando, setArrastrando] = useState<number | null>(null)
+  const firma = imagenes.map((i) => i.id).join(',')
+  useEffect(() => { setOrden(imagenes) }, [firma]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function mover(desde: number, hasta: number) {
+    if (desde === hasta || hasta < 0 || hasta >= orden.length) return
+    const nuevo = [...orden]
+    const [foto] = nuevo.splice(desde, 1)
+    nuevo.splice(hasta, 0, foto)
+    setOrden(nuevo)
+    try {
+      await api.patch(`/propiedades/${propiedadId}/imagenes/reordenar`, {
+        orden: nuevo.map((img, i) => ({ id: img.id, orden: i })),
+      })
+      qc.invalidateQueries({ queryKey: ['propiedades'] })
+    } catch {
+      setOrden(orden)
+      setErrorImg('No se pudo guardar el nuevo orden. Probá de nuevo.')
+    }
+  }
 
   const eliminarImg = useMutation({
     mutationFn: (imagenId: string) => api.delete(`/propiedades/${propiedadId}/imagenes/${imagenId}`),
@@ -108,19 +131,50 @@ export default function ImageUpload({ propiedadId, imagenes, videos = [], tours3
         <div className="flex items-center gap-2 mb-2">
           <ImageIcon size={14} className="text-piedra" />
           <p className="text-xs font-semibold text-carbon uppercase tracking-wide">
-            Fotos {imagenes.length > 0 && <span className="text-muted font-normal normal-case">({imagenes.length})</span>}
+            Fotos {orden.length > 0 && <span className="text-muted font-normal normal-case">({orden.length})</span>}
           </p>
         </div>
 
-        {imagenes.length > 0 && (
+        {orden.length > 1 && (
+          <p className="text-[11px] text-muted mb-2">
+            Arrastrá las fotos (o usá las flechas) para cambiar el orden. La primera es la portada de la web, las placas e Instagram.
+          </p>
+        )}
+        {orden.length > 0 && (
           <div className="grid grid-cols-3 gap-2 mb-3">
-            {imagenes.map((img, idx) => (
-              <div key={img.id} className="relative group aspect-square">
+            {orden.map((img, idx) => (
+              <div
+                key={img.id}
+                draggable
+                onDragStart={() => setArrastrando(idx)}
+                onDragEnd={() => setArrastrando(null)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault()
+                  e.stopPropagation()
+                  if (arrastrando !== null) mover(arrastrando, idx)
+                  setArrastrando(null)
+                }}
+                className={`relative group aspect-square cursor-move ${arrastrando === idx ? 'opacity-40' : ''}`}
+              >
                 <img
                   src={img.url}
                   alt=""
-                  className="w-full h-full object-cover rounded-lg border border-arena"
+                  draggable={false}
+                  className={`w-full h-full object-cover rounded-lg border ${idx === 0 ? 'border-carbon border-2' : 'border-arena'}`}
                 />
+                <div className="absolute bottom-1 right-1 flex gap-0.5 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                  {idx > 0 && (
+                    <button onClick={() => mover(idx, idx - 1)} title="Mover antes" className="bg-white/90 rounded p-0.5 text-carbon">
+                      <ChevronLeft size={12} />
+                    </button>
+                  )}
+                  {idx < orden.length - 1 && (
+                    <button onClick={() => mover(idx, idx + 1)} title="Mover después" className="bg-white/90 rounded p-0.5 text-carbon">
+                      <ChevronRight size={12} />
+                    </button>
+                  )}
+                </div>
                 <button
                   onClick={() => eliminarImg.mutate(img.id)}
                   className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
@@ -129,8 +183,8 @@ export default function ImageUpload({ propiedadId, imagenes, videos = [], tours3
                   <Trash2 size={10} />
                 </button>
                 {idx === 0 && (
-                  <span className="absolute bottom-1 left-1 bg-carbon/75 text-white text-[9px] px-1.5 py-0.5 rounded">
-                    Principal
+                  <span className="absolute bottom-1 left-1 bg-carbon/85 text-white text-[9px] px-1.5 py-0.5 rounded">
+                    Portada
                   </span>
                 )}
               </div>

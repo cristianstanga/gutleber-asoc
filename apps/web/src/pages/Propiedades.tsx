@@ -202,6 +202,18 @@ export default function Propiedades() {
     }
   }
 
+  async function eliminarDeInstagram(p: Propiedad) {
+    if (!confirm('¿Eliminar la publicación de Instagram de esta propiedad? No se puede deshacer.')) return
+    try {
+      const { data } = await api.delete(`/propiedades/${p.id}/instagram`)
+      qc.invalidateQueries({ queryKey: ['propiedades'] })
+      mostrarToast(data.yaNoExiste ? 'La publicación ya no existía en Instagram — registro limpiado' : '🗑️ Eliminada de Instagram')
+    } catch (e: unknown) {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error al eliminar'
+      mostrarToast(msg)
+    }
+  }
+
   // Interruptor "precio en la placa": regenera la vista previa con o sin precio
   async function cambiarPrecioIG(mostrarPrecio: boolean) {
     if (!previewIG) return
@@ -733,7 +745,12 @@ export default function Propiedades() {
                   : `Carrusel: portada + ${Math.min(prop.imagenes.length, 9) - 1} fotos + contacto`}
               </p>
               {prop.instagramPostId && (
-                <p className="text-[11px] text-green-600 text-center">✓ Ya publicada</p>
+                <div className="text-center space-y-1">
+                  <p className="text-[11px] text-green-600">✓ Ya publicada</p>
+                  <button onClick={() => eliminarDeInstagram(prop)} className="text-[11px] text-red-600 hover:underline">
+                    Eliminar de Instagram
+                  </button>
+                </div>
               )}
             </div>
 

@@ -112,6 +112,25 @@ async function publicarCarrusel(payload: PublicarPayload): Promise<string> {
   return published.id as string
 }
 
+/**
+ * Borra una publicación. Si Meta responde que ya no existe (por ejemplo, se borró a mano
+ * desde la app), se informa como yaNoExiste para que el sistema limpie su registro.
+ */
+export async function eliminarPublicacion(mediaId: string): Promise<{ ok: boolean; yaNoExiste?: boolean; error?: string }> {
+  const { token } = getCreds()
+  try {
+    await axios.delete(`${BASE}/${mediaId}`, { params: { access_token: token } })
+    logger.info(`🗑️ Instagram: publicación ${mediaId} eliminada`)
+    return { ok: true }
+  } catch (err: unknown) {
+    const e = err as { response?: { data?: { error?: { message?: string; code?: number; error_subcode?: number } } }; message?: string }
+    const meta = e.response?.data?.error
+    // code 100 + subcode 33: el objeto no existe / ya fue borrado
+    if (meta?.code === 100 && meta?.error_subcode === 33) return { ok: false, yaNoExiste: true }
+    return { ok: false, error: meta?.message ?? e.message ?? 'Error desconocido' }
+  }
+}
+
 /** Publica una historia (imagen 9:16). Requiere cuenta profesional. */
 export async function publicarHistoria(imagenUrl: string): Promise<string> {
   const { token, accountId } = getCreds()

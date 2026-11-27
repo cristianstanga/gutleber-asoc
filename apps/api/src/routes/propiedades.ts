@@ -3,7 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import { prisma } from '../index'
 import { upload, uploadVideo, uploadTour360, getPublicUrl, guardarBuffer } from '../services/upload'
-import { publicarPropiedad, publicarHistoria } from '../services/instagram'
+import { publicarPropiedad, publicarHistoria, eliminarPublicacion } from '../services/instagram'
 import { generarCarruselIG, generarHistoriaIG, captionIG } from '../services/placas-ig'
 import { generarTarjeta } from '../services/tarjeta'
 import { sendImage } from '../services/whatsapp-meta'
@@ -323,9 +323,16 @@ router.delete('/:id/imagenes/:imagenId', requireAdmin, async (req: AuthRequest, 
   res.json({ ok: true })
 })
 
+// Cambia el orden de las fotos (la primera es la portada de web, placas e Instagram)
 router.patch('/:id/imagenes/reordenar', async (req, res) => {
-  const { orden } = req.body as { orden: { id: string; orden: number }[] }
-  await Promise.all(orden.map((item) => prisma.propiedadImagen.update({ where: { id: item.id }, data: { orden: item.orden } })))
+  const { orden } = req.body as { orden?: { id: string; orden: number }[] }
+  if (!Array.isArray(orden) || !orden.every((o) => typeof o?.id === 'string' && Number.isInteger(o?.orden))) {
+    return res.status(400).json({ error: 'Orden inválido' })
+  }
+  // Solo toca fotos de ESTA propiedad
+  await prisma.$transaction(orden.map((item) =>
+    prisma.propiedadImagen.updateMany({ where: { id: item.id, propiedadId: req.params.id }, data: { orden: item.orden } }),
+  ))
   res.json({ ok: true })
 })
 
@@ -548,6 +555,19 @@ router.post('/:id/publicar-instagram', async (req, res) => {
     const e = err as { response?: { data?: { error?: { message?: string } } }; message?: string }
     res.status(500).json({ error: e.response?.data?.error?.message ?? e.message ?? 'Error desconocido' })
   }
+})
+
+// Borra la publicación del feed (las historias vencen solas a las 24 hs)
+router.delete('/:id/instagram', async (req, res) => {
+  const prop = await prisma.propiedad.findUnique({ where: { id: req.params.id }, select: { id: true, instagramPostId: true } })
+  if (!prop) return res.status(404).json({ error: 'Propiedad no encontrada' })
+  if (!prop.instagramPostId) return res.status(400).json({ error: 'Esta propiedad no tiene una publicación registrada' })
+  const r = await eliminarPublicacion(prop.instagramPostId)
+  if (r.ok || r.yaNoExiste) {
+    await prisma.propiedad.update({ where: { id: prop.id }, data: { instagramPostId: null } })
+    return res.json({ ok: true, yaNoExiste: !!r.yaNoExiste })
+  }
+  res.status(502).json({ error: `Instagram no permitió borrarla desde el sistema (${r.error}). Borrala desde la app.` })
 })
 
 export default router
