@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { getStatus, sendHelloWorld } from '../services/whatsapp-meta'
+import { getStatus, sendText } from '../services/whatsapp-meta'
 import { logger } from '../index'
 
 const router = Router()
@@ -24,11 +24,14 @@ router.get('/templates', async (_req, res) => {
   }
 })
 
-// Test de conectividad Meta — envía hello_world template al número dado
+// Test de conectividad Meta — manda un texto corto al número dado.
+// Ojo: Meta solo ENTREGA texto libre si ese número le escribió al número oficial en las
+// últimas 24hs (si no, falla async vía webhook). hello_world ya no sirve: Meta lo bloquea
+// en números de producción (error 131058).
 router.get('/meta-test/:phone', async (req, res) => {
   try {
-    const result = await sendHelloWorld(req.params.phone)
-    res.json({ ok: true, result })
+    await sendText(req.params.phone, 'Prueba de conexión — Gutleber & Co.')
+    res.json({ ok: true })
   } catch (err) {
     res.status(500).json({ error: String(err) })
   }

@@ -18,13 +18,18 @@ Este archivo se carga automáticamente cuando Claude Code trabaja en este proyec
 
 Los mensajes de WhatsApp (agente IA, cron jobs de pagos/visitas/índices), los PDFs (contratos y liquidaciones/recibos), el generador de placas para Instagram/WhatsApp (`tarjeta.ts` + `TarjetaBuilder.tsx`, con fuente Poppins real vía `.ttf` licenciadas) y los emails ya dicen "Gutleber & Co." — se completó en una sesión posterior a la del 09-17, ver `[[project-rebrand-gutleber-co]]` en memoria para el detalle. De paso se corrigió un bug real: el PDF de recibos decía "GUTLEBER / PROPIEDADES", confundiéndose con la firma familiar separada.
 
-**Único pendiente real**: las 4 plantillas de WhatsApp ya aprobadas en Meta (`gutleber_contacto`, `gutleber_recibo`, `gutleber_transferencia`, `gutleber_pago_cobrado`) fueron editadas a "Gutleber & Co." vía la Graph API y quedaron en revisión (`PENDING`) — falta confirmar que Meta las aprobó. Mientras tanto, `apps/api/src/routes/inbox.ts` sigue mostrando el texto viejo a propósito (espeja lo que la plantilla todavía envía en la práctica) — no tocar ahí hasta confirmar la aprobación.
+**Plantillas de WhatsApp**: las 4 (`gutleber_contacto`, `gutleber_recibo`, `gutleber_transferencia`, `gutleber_pago_cobrado`) quedaron **aprobadas por Meta con el texto "Gutleber & Co."** (confirmado 2026-11-27). `apps/api/src/routes/inbox.ts` ya espeja el texto nuevo.
 
 El handle de Instagram (`@gutleberasociados`) y el dominio (`gutleberyasociados.com`) tampoco se tocaron — son decisiones de contenido/infraestructura separadas.
 
 ## Contacto oficial
 
-- WhatsApp: +54 9 3765 41-0765 — ya integrado vía API oficial de Meta Cloud en `apps/api/src/services/whatsapp-meta.ts` (no confundir con la carpeta vieja `apps/api/baileys_auth_info`, que no está conectada a ningún endpoint activo).
+- WhatsApp: +54 9 3765 41-0765 — integrado vía API oficial de Meta Cloud en `apps/api/src/services/whatsapp-meta.ts` (no confundir con la carpeta vieja `apps/api/baileys_auth_info`, que no está conectada a ningún endpoint activo).
+  - Re-registrado el 2026-11-27 → **Phone Number ID `1462462540282792`** (cargado en Dokploy). Negocio Meta "Gutleber & Asoc." (`1975003893122631`), app `1520190126476921`, system user "Employee".
+  - Meta usa el esquema nuevo de cuentas: la cuenta de mensajería `1748009346185242` tiene plantillas + webhook, y la `1942301297139341` es la que **cobra** (tiene la tarjeta). El token del system user tiene que tener asignadas **ambas** — un token guarda la lista de activos del momento en que se generó, así que si se asigna un activo nuevo hay que generar un token nuevo.
+  - Para administrar Meta desde Claude Code está el MCP oficial `whatsapp-meta` (`https://mcp.facebook.com/whatsapp_business_tools`, agregado en scope local).
+  - `hello_world` ya no se puede mandar desde este número (error 131058).
+  - ⚠️ Los avisos del cron (recordatorio día 2, mora), ajuste de índices y confirmación de visitas salen con `sendText` (texto libre) → Meta solo los entrega si el destinatario escribió en las últimas 24hs. Pendiente pasarlos a plantillas.
 - Instagram: `@gutleberasociados` (handle sin cambios pese al rebrand — pendiente de decidir si se actualiza)
 
 ## Al tocar el frontend (apps/web, apps/web-publico)

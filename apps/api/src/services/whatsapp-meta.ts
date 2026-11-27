@@ -120,17 +120,6 @@ export function getStatus() {
   }
 }
 
-/** Envía el template hello_world — solo para testing de conectividad */
-export async function sendHelloWorld(to: string): Promise<unknown> {
-  const phone = toMetaPhone(to)
-  return metaPost('messages', {
-    messaging_product: 'whatsapp',
-    to: phone,
-    type: 'template',
-    template: { name: 'hello_world', language: { code: 'en_US' } },
-  })
-}
-
 /** Envía un template aprobado con sus parámetros de cuerpo */
 export async function sendTemplate(
   to: string,
