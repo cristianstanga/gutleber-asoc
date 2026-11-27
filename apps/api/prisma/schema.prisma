@@ -98,6 +98,7 @@ model Propiedad {
   administrada     Boolean           @default(false)
   alquilerBase     Float?
   indiceActual     Indice?
+  periodicidadAjuste Int?          // meses entre ajustes ofrecidos (3 = trimestral) — se define al publicar, antes de tener un contrato firmado
   valorVenta       Float?
   descripcion      String?
   notas            String?
@@ -108,7 +109,7 @@ model Propiedad {
   barrio           String?
   destacada        Boolean           @default(false) // resaltar en home del sitio público
   amenities        String[]          @default([])    // comodidades: pileta, portería 24hs, ascensor, etc.
-  publicadaWeb     Boolean           @default(true)  // visible en el sitio público — apagar la "baja" sin tocar enAlquiler/enVenta
+  publicadaWeb     Boolean           @default(false) // visible en el sitio público — alta y publicación son pasos separados a propósito (se puede mostrar al cliente antes de hacerla pública)
   propietarioId         String?
   propietario           Persona?          @relation("PropietarioDePropiedades", fields: [propietarioId], references: [id])
   imagenes              PropiedadImagen[]

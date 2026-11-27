@@ -7,10 +7,18 @@
  */
 
 import { Router } from 'express'
+import fs from 'fs'
+import path from 'path'
 import { prisma } from '../index'
 import { generarTarjeta, DatosTarjeta } from '../services/tarjeta'
 
 const router = Router()
+
+// Logo real (archivo del diseñador) — nunca redibujar el wordmark con una fuente
+const LOGO_NEGRO_PATH = path.join(__dirname, '../../assets/img/emblema_claro.png')
+const LOGO_NEGRO_B64 = fs.existsSync(LOGO_NEGRO_PATH)
+  ? `data:image/png;base64,${fs.readFileSync(LOGO_NEGRO_PATH).toString('base64')}`
+  : ''
 
 // ── Helper: datos comunes de la propiedad ─────────────────────────────────────
 
@@ -153,7 +161,7 @@ router.get('/propiedad/:id', async (req, res) => {
 
     /* ── Encabezado marca ── */
     .brand-bar{display:flex;align-items:center;justify-content:center;gap:10px;padding:16px 16px 0}
-    .brand-name{font-family:'Poppins',system-ui,sans-serif;font-size:13px;font-weight:700;color:#000000;letter-spacing:.04em}
+    .brand-bar img{height:20px;width:auto}
     .brand-sep{color:#A0A0A0;font-size:10px}
     .brand-desc{font-size:10px;color:#A0A0A0;letter-spacing:.1em;text-transform:uppercase}
 
@@ -198,7 +206,7 @@ router.get('/propiedad/:id', async (req, res) => {
 
   <!-- Marca -->
   <div class="brand-bar">
-    <span class="brand-name">GUTLEBER &amp; CO.</span>
+    <img src="${LOGO_NEGRO_B64}" alt="Gutleber & Co.">
     <span class="brand-sep">·</span>
     <span class="brand-desc">Bienes Raíces</span>
   </div>

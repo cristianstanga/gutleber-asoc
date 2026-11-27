@@ -25,6 +25,7 @@ interface Propiedad {
   administrada: boolean
   alquilerBase?: number
   indiceActual?: string
+  periodicidadAjuste?: number
   valorVenta?: number
   descripcion?: string
   notas?: string
@@ -372,7 +373,11 @@ export default function Propiedades() {
                     <div>
                       <p className="text-[10px] text-piedra uppercase tracking-wide mb-0.5">Alquiler</p>
                       <p className="text-xl font-bold text-carbon">{formatARS(prop.alquilerBase)}<span className="text-sm font-normal text-piedra">/mes</span></p>
-                      {prop.indiceActual && <span className="badge-gray text-[10px] mt-1 inline-block">{prop.indiceActual}</span>}
+                      {prop.indiceActual && (
+                        <span className="badge-gray text-[10px] mt-1 inline-block">
+                          {prop.indiceActual}{prop.periodicidadAjuste ? ` cada ${prop.periodicidadAjuste} meses` : ''}
+                        </span>
+                      )}
                     </div>
                   )}
                   {prop.enVenta && prop.valorVenta && (

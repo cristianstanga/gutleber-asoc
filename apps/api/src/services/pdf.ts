@@ -9,6 +9,7 @@
  */
 
 import PDFDocument from 'pdfkit'
+import path from 'path'
 
 // ─── Paleta ───────────────────────────────────────────────────────────────────
 
@@ -18,6 +19,10 @@ const PIEDRA  = '#5A5A5A'
 const ARENA   = '#CFCFCF'
 const WHITE   = '#FFFFFF'
 const CREMA   = '#F0F0EE'
+
+// Logo real (archivo del diseñador) — nunca redibujar el wordmark con una fuente
+const LOGO_REDUCIDO_BLANCO  = path.join(__dirname, '../../assets/img/emblema_oscuro.png')
+const LOGO_PRINCIPAL_BLANCO = path.join(__dirname, '../../assets/img/logo-wordmark-blanco.png')
 
 // ─── Tipos ───────────────────────────────────────────────────────────────────
 
@@ -123,8 +128,7 @@ function header(
 ) {
   // Banda izquierda carbón con logo
   doc.rect(M, y, 198, 70).fill(CARBON)
-  doc.fillColor(WHITE).font('Helvetica-Bold').fontSize(14).text('GUTLEBER', M + 10, y + 8)
-  doc.fillColor(ARENA).font('Helvetica').fontSize(7).text('& CO.', M + 10, y + 26)
+  doc.image(LOGO_REDUCIDO_BLANCO, M + 10, y + 8, { width: 110 })
   doc.fillColor(CREMA).fontSize(6).text('Av. Mitre 1.782 | Tel:', M + 10, y + 38)
   doc.fillColor(CREMA).fontSize(6).text('(3300) Posadas | Misiones |  |', M + 10, y + 47)
   doc.fillColor(ARENA).fontSize(6).text('Responsable Monotributo', M + 10, y + 57)
@@ -503,9 +507,8 @@ export function generarResumenPropietarioPDF(d: DatosResumenPropietario): Promis
 
     // ── Cabecera ──────────────────────────────────────────────────────────────
     doc.rect(M, y, W, 64).fill(CARBON)
-    doc.fillColor(WHITE).font('Helvetica-Bold').fontSize(16).text('GUTLEBER', M + 14, y + 10)
-    doc.fillColor(ARENA).font('Helvetica').fontSize(7.5).text('& CO.  —  BIENES RAÍCES', M + 14, y + 30)
-    doc.fillColor(CREMA).fontSize(6.5).text('Av. Mitre 1.782 · Posadas, Misiones · Argentina', M + 14, y + 42)
+    doc.image(LOGO_PRINCIPAL_BLANCO, M + 14, y + 8, { width: 150 })
+    doc.fillColor(CREMA).fontSize(6.5).text('Av. Mitre 1.782 · Posadas, Misiones · Argentina', M + 14, y + 48)
 
     doc.fillColor(ARENA).font('Helvetica-Bold').fontSize(11)
        .text('RESUMEN DE PROPIEDAD', PW - M - 200, y + 10, { width: 190, align: 'right' })
@@ -560,7 +563,7 @@ export function generarResumenPropietarioPDF(d: DatosResumenPropietario): Promis
       const vals = [f.mes, f.cobrado > 0 ? formatARS(f.cobrado) : '—', f.cobrado > 0 ? formatARS(honorarios) : '—', f.neto > 0 ? formatARS(f.neto) : '—', f.transferido > 0 ? formatARS(f.transferido) : '—', saldo > 0 ? formatARS(saldo) : '—']
       vals.forEach((v, i) => {
         const isNeg = i === 5 && saldo < 0
-        doc.fillColor(isNeg ? '#B45309' : CARBON).font('Helvetica').fontSize(7.5)
+        doc.fillColor(isNeg ? '#B91C1C' : CARBON).font('Helvetica').fontSize(7.5)
            .text(v, cols[i] + 3, y + 4, { width: (cols[i + 1] ?? PW - M) - cols[i] - 6 })
       })
       y += 15

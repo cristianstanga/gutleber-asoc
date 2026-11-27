@@ -40,6 +40,7 @@ interface PropForm {
   administrada: boolean
   alquilerBase: number | ''
   indiceActual: string
+  periodicidadAjuste: number | ''
   valorVenta: number | ''
   descripcion: string
   notas: string
@@ -73,6 +74,7 @@ interface PropiedadConMedia {
   administrada?: boolean
   alquilerBase?: number | '' | null
   indiceActual?: string | null
+  periodicidadAjuste?: number | '' | null
   valorVenta?: number | '' | null
   descripcion?: string | null
   notas?: string | null
@@ -108,6 +110,7 @@ function fromProp(p?: PropiedadConMedia | null): PropForm {
     administrada: p?.administrada ?? false,
     alquilerBase: p?.alquilerBase != null ? p.alquilerBase : '',
     indiceActual: p?.indiceActual ?? '',
+    periodicidadAjuste: p?.periodicidadAjuste != null ? p.periodicidadAjuste : '',
     valorVenta: p?.valorVenta != null ? p.valorVenta : '',
     descripcion: p?.descripcion ?? '',
     notas: p?.notas ?? '',
@@ -234,6 +237,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
       alquilerBase: form.alquilerBase !== '' ? Number(form.alquilerBase) : undefined,
       valorVenta: form.valorVenta !== '' ? Number(form.valorVenta) : undefined,
       indiceActual: form.indiceActual || undefined,
+      periodicidadAjuste: form.periodicidadAjuste !== '' ? Number(form.periodicidadAjuste) : undefined,
       propietarioId: form.propietarioId || undefined,
     }
     try {
@@ -573,6 +577,16 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                       <select className={SELECT} value={form.indiceActual}
                         onChange={e => set('indiceActual', e.target.value)}>
                         {INDICES.map(i => <option key={i.v} value={i.v}>{i.l}</option>)}
+                      </select>
+                    </div>
+                    <div>
+                      <p className="text-[11px] text-white/50 mb-1">Periodicidad ajuste</p>
+                      <select className={SELECT} value={form.periodicidadAjuste}
+                        onChange={e => set('periodicidadAjuste', e.target.value === '' ? '' : Number(e.target.value))}>
+                        <option value="">Sin definir</option>
+                        <option value="3">Cada 3 meses</option>
+                        <option value="6">Cada 6 meses</option>
+                        <option value="12">Anual</option>
                       </select>
                     </div>
                   </div>

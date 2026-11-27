@@ -30,7 +30,8 @@ type PropiedadCtx = {
   superficie: number | null; dormitorios: number | null; banos: number | null
   cochera: boolean | null; enAlquiler: boolean; enVenta: boolean
   alquilerBase: number | null; valorVenta: number | null; descripcion: string | null
-  imagenes: { url: string }[]
+  indiceActual: string | null; periodicidadAjuste: number | null
+  imagenes: { url: string }[]; videos: { url: string }[]
 }
 
 const TIPO_LABEL: Record<string, string> = {
@@ -49,11 +50,16 @@ function buildCatalogo(propiedades: PropiedadCtx[]): string {
     if (p.banos) detalles.push(`${p.banos} baño${p.banos > 1 ? 's' : ''}`)
     if (p.cochera) detalles.push('cochera')
     if (detalles.length) lineas.push(`  ${detalles.join(' · ')}`)
-    if (p.enAlquiler && p.alquilerBase)
-      lineas.push(`  Alquiler: $${p.alquilerBase.toLocaleString('es-AR')}/mes`)
+    if (p.enAlquiler && p.alquilerBase) {
+      lineas.push(`  Alquiler: $${p.alquilerBase.toLocaleString('es-AR')}/mes (valor inicial)`)
+      if (p.indiceActual) {
+        const cada = p.periodicidadAjuste ? ` cada ${p.periodicidadAjuste} meses` : ''
+        lineas.push(`  Ajuste: índice ${p.indiceActual}${cada}`)
+      }
+    }
     if (p.enVenta && p.valorVenta)
       lineas.push(`  Venta: USD ${p.valorVenta.toLocaleString('es-AR')}`)
-    lineas.push(`  Fotos disponibles: ${p.imagenes.length}`)
+    lineas.push(`  Fotos disponibles: ${p.imagenes.length}${p.videos.length ? ` · Videos disponibles: ${p.videos.length}` : ''}`)
     return lineas.join('\n')
   }).join('\n\n')
 }
@@ -285,7 +291,9 @@ export async function responderAgente(conversacionId: string, numeroDestino: str
         id: true, tipo: true, direccion: true, barrio: true, superficie: true,
         dormitorios: true, banos: true, cochera: true,
         enAlquiler: true, enVenta: true, alquilerBase: true, valorVenta: true, descripcion: true,
+        indiceActual: true, periodicidadAjuste: true,
         imagenes: { select: { url: true }, orderBy: { orden: 'asc' } },
+        videos: { select: { url: true }, orderBy: { orden: 'asc' } },
       },
     })
 

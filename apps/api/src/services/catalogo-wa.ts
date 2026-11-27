@@ -2,6 +2,12 @@ import { prisma, logger } from '../index'
 import { generarTarjeta } from './tarjeta'
 import { sendImage, sendImageUrl, sendVideoUrl, sendText } from './whatsapp-meta'
 import { TipoVinculo } from '@prisma/client'
+import { CLAVES_CONFIG, DEFAULTS } from '../routes/config'
+
+async function getRequisitosAlquiler(): Promise<string> {
+  const item = await prisma.configSistema.findUnique({ where: { clave: CLAVES_CONFIG.REQUISITOS_ALQUILER } })
+  return item?.valor || DEFAULTS[CLAVES_CONFIG.REQUISITOS_ALQUILER]
+}
 
 const DESTINO_DEFAULT = process.env.CATALOGO_WA_NUMERO || ''
 
@@ -29,12 +35,15 @@ export async function propiedadesDisponibles() {
   })
 }
 
-function buildCaption(p: { tipo: string; direccion: string; enAlquiler: boolean; enVenta: boolean; alquilerBase: number | null; valorVenta: number | null; superficie: number | null; dormitorios: number | null; banos: number | null; descripcion: string | null }): string {
+function buildCaption(p: { tipo: string; direccion: string; enAlquiler: boolean; enVenta: boolean; alquilerBase: number | null; valorVenta: number | null; superficie: number | null; dormitorios: number | null; banos: number | null; descripcion: string | null; indiceActual?: string | null; periodicidadAjuste?: number | null }, requisitos?: string): string {
   const modo = p.enAlquiler && p.enVenta ? 'Alquiler · Venta' : p.enAlquiler ? 'En alquiler' : 'En venta'
   const precio = p.enAlquiler && p.alquilerBase
-    ? `💰 ${formatARS(p.alquilerBase)}/mes`
+    ? `💰 ${formatARS(p.alquilerBase)}/mes (valor inicial)`
     : p.enVenta && p.valorVenta
     ? `💰 USD ${p.valorVenta.toLocaleString('es-AR')}`
+    : ''
+  const ajuste = p.enAlquiler && p.indiceActual
+    ? `📊 Ajuste: índice ${p.indiceActual}${p.periodicidadAjuste ? ` cada ${p.periodicidadAjuste} meses` : ''}`
     : ''
 
   const attrs: string[] = []
@@ -47,7 +56,9 @@ function buildCaption(p: { tipo: string; direccion: string; enAlquiler: boolean;
     `📍 ${p.direccion}`,
     ...(attrs.length ? [`📐 ${attrs.join('  ·  ')}`] : []),
     ...(precio ? [precio] : []),
+    ...(ajuste ? [ajuste] : []),
     ...(p.descripcion ? [`\n${p.descripcion.slice(0, 180)}`] : []),
+    ...(p.enAlquiler && requisitos ? [`\n*Requisitos para alquilar:*\n${requisitos}`] : []),
     '\n— *Gutleber & Co.*  ·  Consultá por WhatsApp',
   ]
   return lines.join('\n')
@@ -60,7 +71,8 @@ export async function enviarPropiedadWA(propiedadId: string, destino: string) {
   })
   if (!prop) throw new Error('Propiedad no encontrada')
 
-  const caption = buildCaption(prop)
+  const requisitos = prop.enAlquiler ? await getRequisitosAlquiler() : undefined
+  const caption = buildCaption(prop, requisitos)
 
   if (prop.imagenes.length > 0) {
     const buffer = await generarTarjeta({

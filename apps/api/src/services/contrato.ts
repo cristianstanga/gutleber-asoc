@@ -7,6 +7,10 @@
  */
 
 import PDFDocument from 'pdfkit'
+import path from 'path'
+
+// Logo real (archivo del diseñador) — nunca redibujar el wordmark con una fuente
+const LOGO_PRINCIPAL_BLANCO = path.join(__dirname, '../../assets/img/logo-wordmark-blanco.png')
 
 // ─── Tipos de entrada ────────────────────────────────────────────────────────
 
@@ -90,11 +94,9 @@ export function generarContratoPDF(datos: DatosContrato): Promise<Buffer> {
     // Banda superior de color
     doc.rect(0, 0, doc.page.width, 72).fill(CARBON)
 
-    doc.fillColor('#FFFFFF').fontSize(18).font('Helvetica-Bold')
-       .text('GUTLEBER & CO.', 60, 20)
+    doc.image(LOGO_PRINCIPAL_BLANCO, 60, 14, { width: 170 })
 
     doc.fillColor(ARENA).fontSize(8).font('Helvetica')
-       .text('BIENES RAÍCES', 60, 44)
        .text('Posadas, Misiones  |  gutleberyasociados.com', 0, 44, { align: 'right', width: doc.page.width - 60 })
 
     doc.y = 100

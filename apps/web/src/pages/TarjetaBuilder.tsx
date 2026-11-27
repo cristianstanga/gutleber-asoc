@@ -1,19 +1,20 @@
 import { useState, useRef, useEffect, useCallback } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Download, RotateCcw, ImagePlus, X, ChevronLeft, ChevronRight, Layers, Pencil } from 'lucide-react'
+import { Download, ImagePlus, X, Layers, Pencil, LayoutGrid, ChevronLeft, ChevronRight } from 'lucide-react'
 import { api } from '../lib/api'
 
-// ── Paleta de marca (monocromática — "Gutleber & Co." 2026-09-17) ─────────────
+// ── Paleta de marca (monocromática — "Gutleber & Co.", 2 colores oficiales del
+//    manual + grises de interfaz, ver brand/brand.config.json) ────────────────
 const C = {
-  petroleo:   '#000000',
-  acero:      '#A0A0A0',
-  crema:      '#E9E9E7',
-  carbon:     '#121212',
-  white:      '#F7F7F5',
-  headerBg:   'rgba(0,0,0,0.90)',
-  panelBg:    'rgba(0,0,0,0.93)',
-  aceroD:     'rgba(160,160,160,0.85)',
+  carbon:   '#202020',
+  white:    '#FFFFFF',
+  acero:    '#A0A0A0',
+  crema:    '#E9E9E7',
+  atribBg:  '#EDEDEA',
+  atribTx:  '#121212',
 }
+
+const FONT_SANS = 'Poppins'
 
 // ── Catálogos ─────────────────────────────────────────────────────────────────
 const TIPOS   = ['Casa', 'Departamento', 'Dúplex', 'PH', 'Local', 'Oficina', 'Terreno']
@@ -22,15 +23,24 @@ const TIPO_MAP: Record<string, string> = {
 }
 const CARACTS = ['Garage', 'Cochera', 'Pileta', 'Jardín', 'Terraza', 'Balcón', 'Parrilla', 'Seguridad', 'Amueblado']
 
+// Ícono (archivo real en /icons-placas) para cada característica
+const ICON_CARACT: Record<string, string> = {
+  Garage: 'cochera', Cochera: 'cochera', Pileta: 'pileta', Jardín: 'jardin',
+  Terraza: 'balcon', Balcón: 'balcon', Parrilla: 'parrilla', Seguridad: 'seguridad', Amueblado: 'amueblado',
+}
+const ICON_NAMES = ['casa', 'superficie', 'dormitorio', 'bano', 'cochera', 'pileta', 'jardin', 'balcon', 'parrilla', 'seguridad', 'amueblado']
+
 type Formato   = '1:1' | '9:16'
 type Operacion = 'alquiler' | 'venta' | 'ambas'
 type Moneda    = 'ARS' | 'USD'
+type Vista     = 'portada' | number
 
 interface CardState {
   formato:      Formato
   operacion:    Operacion
   tipo:         string
   direccion:    string
+  barrio:       string
   superficie:   string
   precio:       string
   moneda:       Moneda
@@ -38,15 +48,11 @@ interface CardState {
   banos:        string
   caracts:      Set<string>
   fotos:        string[]
-  fotoIdx:      number
-  offsetX:      number
-  offsetY:      number
-  zoom:         number
 }
 
 const CANVAS_W: Record<Formato, number> = { '1:1': 1080, '9:16': 1080 }
 const CANVAS_H: Record<Formato, number> = { '1:1': 1080, '9:16': 1920 }
-const DISPLAY_W = 480 // ancho CSS del preview
+const DISPLAY_W = 420 // ancho CSS del preview
 
 // ── Font loading ──────────────────────────────────────────────────────────────
 let fontsLoaded = false
@@ -61,20 +67,90 @@ async function ensureFonts() {
   } catch { /* usa sistema si falla */ }
 }
 
-// ── Canvas drawing helpers ────────────────────────────────────────────────────
-function rr(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath()
-  ctx.moveTo(x + r, y)
-  ctx.lineTo(x + w - r, y)
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-  ctx.lineTo(x + w, y + h - r)
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-  ctx.lineTo(x + r, y + h)
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-  ctx.lineTo(x, y + r)
-  ctx.quadraticCurveTo(x, y, x + r, y)
-  ctx.closePath()
-  ctx.fill()
+// ── Helpers de dibujo ─────────────────────────────────────────────────────────
+function fitFont(ctx: CanvasRenderingContext2D, text: string, family: string, weight: string, maxWidth: number, maxSize: number, minSize: number) {
+  let size = maxSize
+  while (size > minSize) {
+    ctx.font = `${weight} ${size}px ${family}`
+    if (ctx.measureText(text).width <= maxWidth) return size
+    size -= 1
+  }
+  // minSize preferido no alcanzó — seguir achicando hasta que entre de verdad.
+  // Preferimos texto chico a texto recortado.
+  while (size > 9) {
+    ctx.font = `${weight} ${size}px ${family}`
+    if (ctx.measureText(text).width <= maxWidth) break
+    size -= 1
+  }
+  return size
+}
+
+function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string[] {
+  const words = text.split(' ')
+  const lines: string[] = []
+  let line = ''
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w }
+    else line = test
+  }
+  if (line) lines.push(line)
+  return lines
+}
+
+// Grilla de fotos: filas de 3, la última fila reparte el ancho entre lo que sobre (1 o 2).
+// Con 1 sola imagen da, naturalmente, una única celda a pantalla completa — así se reusa
+// la misma función tanto para la "portada" (todas las fotos) como para cada placa individual.
+function drawPhotoGrid(ctx: CanvasRenderingContext2D, images: (HTMLImageElement | null)[], x: number, y: number, w: number, h: number, gap = 4) {
+  const n = images.length
+  if (n === 0) {
+    ctx.fillStyle = '#1A1A1A'
+    ctx.fillRect(x, y, w, h)
+    return
+  }
+  const rows: number[] = []
+  let remaining = n
+  while (remaining > 3) { rows.push(3); remaining -= 3 }
+  rows.push(remaining)
+
+  const rowH = (h - gap * (rows.length - 1)) / rows.length
+  let idx = 0
+  let cy = y
+  rows.forEach(count => {
+    const cellW = (w - gap * (count - 1)) / count
+    let cx = x
+    for (let i = 0; i < count; i++) {
+      const img = images[idx++]
+      ctx.save()
+      ctx.beginPath(); ctx.rect(cx, cy, cellW, rowH); ctx.clip()
+      if (img && img.complete && img.naturalWidth > 0) {
+        const ia = img.naturalWidth / img.naturalHeight, ca = cellW / rowH
+        let bw: number, bh: number
+        if (ia > ca) { bh = rowH; bw = bh * ia } else { bw = cellW; bh = bw / ia }
+        ctx.drawImage(img, cx + (cellW - bw) / 2, cy + (rowH - bh) / 2, bw, bh)
+      } else {
+        ctx.fillStyle = '#1A1A1A'
+        ctx.fillRect(cx, cy, cellW, rowH)
+      }
+      ctx.restore()
+      cx += cellW + gap
+    }
+    cy += rowH + gap
+  })
+}
+
+// Mismo path de pin (teardrop + agujero) que usa el resto del sistema (Layout.tsx, etc.)
+const PIN_PATH = new Path2D('M12 21s7-7.2 7-12a7 7 0 1 0-14 0c0 4.8 7 12 7 12z')
+const PIN_HOLE = new Path2D('M12 6.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z')
+function drawPin(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color: string) {
+  ctx.save()
+  ctx.translate(cx - size / 2, cy - size / 2)
+  ctx.scale(size / 24, size / 24)
+  ctx.fillStyle = color
+  ctx.fill(PIN_PATH)
+  ctx.globalCompositeOperation = 'destination-out'
+  ctx.fill(PIN_HOLE)
+  ctx.restore()
 }
 
 // ── Función principal de dibujo ───────────────────────────────────────────────
@@ -82,186 +158,212 @@ function drawCard(
   ctx: CanvasRenderingContext2D,
   W: number, H: number,
   s: CardState,
-  img: HTMLImageElement | null,
+  heroImg: HTMLImageElement | null,
+  gridImgs: (HTMLImageElement | null)[],
   embImg: HTMLImageElement | null,
+  icons: Record<string, HTMLImageElement>,
 ) {
   ctx.clearRect(0, 0, W, H)
-  const M      = Math.round(W * 0.038)
-  const STRIP_H = Math.round(W * 0.265)  // franja de datos — fija por ancho
-  const PH      = H - STRIP_H
+  ctx.fillStyle = C.white
+  ctx.fillRect(0, 0, W, H)
 
-  // ── Foto — ocupa todo el canvas (incluye zona franja) ─────────────────────
-  if (img && img.complete && img.naturalWidth > 0) {
-    ctx.save()
-    ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip()
-    const ia = img.naturalWidth / img.naturalHeight
-    const ca = W / H
-    let bw: number, bh: number
-    if (ia > ca) { bh = H * s.zoom; bw = bh * ia }
-    else         { bw = W * s.zoom; bh = bw / ia }
-    ctx.drawImage(img, (W - bw) / 2 + s.offsetX, (H - bh) / 2 + s.offsetY, bw, bh)
-    ctx.restore()
-  } else {
-    const g = ctx.createLinearGradient(0, 0, W, H)
-    g.addColorStop(0, '#1A1A1A'); g.addColorStop(1, '#0A0A0A')
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H)
+  const HERO_H   = Math.round(H * 0.27)
+  const heroLeftW = 345
+  const M = 20
+
+  // ── HERO — panel izquierdo con datos ──────────────────────────────────────
+  ctx.fillStyle = C.carbon
+  ctx.fillRect(0, 0, heroLeftW, HERO_H)
+
+  const vineW = 12
+  const vine = ctx.createLinearGradient(0, 0, 0, HERO_H)
+  vine.addColorStop(0, '#2f4a30'); vine.addColorStop(0.5, '#4a6b4b'); vine.addColorStop(1, '#2f4a30')
+  ctx.fillStyle = vine
+  ctx.fillRect(0, 0, vineW, HERO_H)
+
+  const padL = 55, padR = 18
+  const contentW = heroLeftW - padL - padR
+  let cy = 58
+
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic'
+  ctx.font = `700 19px ${FONT_SANS}`
+  ctx.fillStyle = '#EDEDEA'
+  ctx.fillText((s.barrio || 'POSADAS').toUpperCase(), padL, cy)
+  cy += 24
+  ctx.fillStyle = '#6A6A6A'
+  ctx.fillRect(padL, cy, 74, 1)
+  cy += 34
+
+  const opLabel = s.operacion === 'ambas' ? 'ALQUILER / VENTA' : s.operacion === 'alquiler' ? 'EN ALQUILER' : 'EN VENTA'
+  const tipoTxt = (s.tipo || 'Propiedad').toUpperCase()
+
+  // minSize bajo a propósito: con palabras largas (ej. "DEPARTAMENTO") el título
+  // tiene que poder achicarse lo que haga falta — nunca debe quedar recortado.
+  const t1Size = fitFont(ctx, tipoTxt, FONT_SANS, '700', contentW, 92, 20)
+  ctx.font = `700 ${t1Size}px ${FONT_SANS}`; ctx.fillStyle = C.white
+  ctx.fillText(tipoTxt, padL, cy + t1Size * 0.78)
+  cy += t1Size * 0.9
+
+  const t2Size = fitFont(ctx, opLabel, FONT_SANS, '700', contentW, Math.round(t1Size * 0.56), 20)
+  ctx.font = `700 ${t2Size}px ${FONT_SANS}`
+  ctx.fillText(opLabel, padL, cy + t2Size * 0.8)
+  cy += t2Size * 1.05 + 30
+
+  if (s.direccion) {
+    const dirSize = fitFont(ctx, s.direccion, FONT_SANS, '700', contentW - 30, 33, 15)
+    const pinSize = Math.max(18, Math.round(dirSize * 0.72))
+    drawPin(ctx, padL + pinSize / 2, cy - dirSize * 0.34, pinSize, C.white)
+    ctx.font = `700 ${dirSize}px ${FONT_SANS}`; ctx.fillStyle = C.white
+    ctx.fillText(s.direccion, padL + pinSize + 8, cy)
+    cy += dirSize * 0.75
+  }
+  if (s.barrio) {
+    ctx.font = `600 13px ${FONT_SANS}`
+    ctx.fillStyle = '#B5B5B2'
+    const subLines = wrapText(ctx, s.barrio.toUpperCase(), contentW)
+    subLines.slice(0, 2).forEach((line, i) => ctx.fillText(line, padL, cy + 16 + i * 17))
   }
 
-  // ── Gradiente arriba — para el ribbon ─────────────────────────────────────
-  const gT = ctx.createLinearGradient(0, 0, 0, H * 0.18)
-  gT.addColorStop(0, 'rgba(0,0,0,0.55)'); gT.addColorStop(1, 'rgba(0,0,0,0)')
-  ctx.fillStyle = gT; ctx.fillRect(0, 0, W, H * 0.18)
-
-  // ── Degrade petróleo desde ~63% → sólido al final ────────────────────────
-  const gStrip = ctx.createLinearGradient(0, H * 0.63, 0, H)
-  gStrip.addColorStop(0,    'rgba(0,0,0,0)')
-  gStrip.addColorStop(0.28, 'rgba(0,0,0,0.70)')
-  gStrip.addColorStop(0.58, 'rgba(0,0,0,0.93)')
-  gStrip.addColorStop(1,    'rgba(0,0,0,0.98)')
-  ctx.fillStyle = gStrip; ctx.fillRect(0, H * 0.63, W, H * 0.37)
-
-  // ── Ribbon diagonal — top-right ───────────────────────────────────────────
-  const rlabel = s.operacion === 'ambas' ? 'ALQUILER / VENTA'
-    : s.operacion === 'alquiler' ? 'EN ALQUILER' : 'EN VENTA'
-  const rBg = s.operacion === 'venta' ? C.crema : C.acero
+  // ── HERO — foto de portada + precio ───────────────────────────────────────
+  const heroRightX = heroLeftW
+  const heroRightW = W - heroLeftW
   ctx.save()
-  ctx.translate(W, 0)
-  ctx.rotate(Math.PI / 4)
-  const rBW = Math.round(W * 0.42), rBH = Math.round(W * 0.062), rCY = Math.round(W * 0.155)
-  ctx.fillStyle = rBg
-  ctx.fillRect(-rBW / 2, rCY - rBH / 2, rBW, rBH)
-  ctx.font = `bold ${Math.round(rBH * 0.50)}px Poppins`
-  ctx.fillStyle = C.carbon; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-  ctx.fillText(rlabel, 0, rCY)
+  ctx.beginPath(); ctx.rect(heroRightX, 0, heroRightW, HERO_H); ctx.clip()
+  if (heroImg && heroImg.complete && heroImg.naturalWidth > 0) {
+    const ia = heroImg.naturalWidth / heroImg.naturalHeight, ca = heroRightW / HERO_H
+    let bw: number, bh: number
+    if (ia > ca) { bh = HERO_H; bw = bh * ia } else { bw = heroRightW; bh = bw / ia }
+    ctx.drawImage(heroImg, heroRightX + (heroRightW - bw) / 2, (HERO_H - bh) / 2, bw, bh)
+  } else {
+    const g = ctx.createLinearGradient(heroRightX, 0, heroRightX + heroRightW, HERO_H)
+    g.addColorStop(0, '#2A2A2A'); g.addColorStop(1, '#141414')
+    ctx.fillStyle = g; ctx.fillRect(heroRightX, 0, heroRightW, HERO_H)
+  }
   ctx.restore()
 
-  // ── Texto sobre foto — dirección (hero) + tipo (label pequeño) ──────────
-  ctx.shadowColor = 'rgba(0,0,0,0.65)'; ctx.shadowBlur = 6
-
-  // Dirección — texto hero (60%)
-  const dirFsz2 = Math.round(W * 0.052)
-  ctx.font = `bold ${dirFsz2}px Poppins`
-  ctx.fillStyle = C.white; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'left'
-  ctx.fillText(s.direccion || 'Dirección de la propiedad', M, PH - Math.round(W * 0.040))
-
-  // Tipo — label pequeño encima (40%)
-  const tipoFsz = Math.round(W * 0.022)
-  ctx.font = `bold ${tipoFsz}px Poppins`
-  ctx.fillStyle = C.acero; ctx.globalAlpha = 0.88
-  ctx.fillText(s.tipo.toUpperCase(), M, PH - Math.round(W * 0.040) - dirFsz2 - Math.round(W * 0.010))
-  ctx.globalAlpha = 1
-
-  // ── Precio — pill bottom-right ────────────────────────────────────────────
-  ctx.shadowBlur = 0
   const hasPrecio = !!(s.precio && +s.precio > 0)
   if (hasPrecio) {
     const pFmt = s.moneda === 'ARS'
-      ? `AR$ ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(+s.precio)}`
+      ? `$ ${new Intl.NumberFormat('es-AR', { maximumFractionDigits: 0 }).format(+s.precio)}`
       : `USD ${new Intl.NumberFormat('es-AR').format(+s.precio)}`
-    const pFsz = Math.round(W * 0.025)
-    ctx.font = `bold ${pFsz}px Poppins`
-    const pW = ctx.measureText(pFmt).width + 36, pH2 = pFsz + 24
-    const pX = W - M - pW, pY = PH - Math.round(W * 0.128)
-    ctx.fillStyle = C.petroleo; ctx.globalAlpha = 0.88
-    rr(ctx, pX, pY, pW, pH2, 8)
-    ctx.globalAlpha = 1
-    ctx.fillStyle = C.acero; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
-    ctx.fillText(pFmt, pX + pW / 2, pY + pH2 / 2)
-    if (s.operacion !== 'venta') {
-      ctx.font = `${Math.round(pFsz * 0.64)}px Poppins`
-      ctx.fillStyle = C.crema; ctx.globalAlpha = 0.62
-      ctx.fillText('/ mes', pX + pW / 2, pY + pH2 / 2 + pFsz * 0.88)
-      ctx.globalAlpha = 1
-    }
+    const suffix = s.operacion !== 'venta' ? '.-  / mes' : '.-'
+    const priceTxt = `${pFmt}${suffix}`
+    const badgePadX = 22, badgePadY = 16
+    const priceSize = fitFont(ctx, priceTxt, FONT_SANS, '700', heroRightW - badgePadX * 2 - 90, 38, 18)
+    ctx.font = `700 ${priceSize}px ${FONT_SANS}`
+    const priceW = ctx.measureText(priceTxt).width
+    ctx.font = `700 13px ${FONT_SANS}`
+    const labelW = ctx.measureText('VALOR').width
+    const badgeW = Math.max(priceW, labelW + 78) + badgePadX * 2
+    const badgeH = priceSize + 46
+    const bx = W - badgeW, by = HERO_H - badgeH
+    ctx.fillStyle = 'rgba(18,18,18,0.90)'
+    ctx.fillRect(bx, by, badgeW, badgeH)
+    ctx.textAlign = 'right'
+    ctx.font = `700 13px ${FONT_SANS}`; ctx.fillStyle = C.acero
+    ctx.fillText('VALOR', W - badgePadX, by + 22)
+    ctx.fillStyle = '#6A6A6A'; ctx.fillRect(W - badgePadX - labelW - 66, by + 22 - 4, 48, 1)
+    ctx.font = `700 ${priceSize}px ${FONT_SANS}`; ctx.fillStyle = C.white
+    ctx.fillText(priceTxt, W - badgePadX, by + badgeH - badgePadY)
+    ctx.textAlign = 'left'
   }
-  ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0
 
-  // ── Franja datos (flotando sobre el degrade) ──────────────────────────────
-  // NO hay fillRect sólido — el degrade de arriba ya da el fondo
-  // Línea decorativa gris muy sutil
-  ctx.fillStyle = C.acero; ctx.globalAlpha = 0.25
-  ctx.fillRect(M, PH + Math.round(STRIP_H * 0.08), W - M * 2, 1)
-  ctx.globalAlpha = 1
+  // ── ATRIBUTOS — franja clara con íconos reales ────────────────────────────
+  type Atrib = { icon: string; label: string }
+  const atribs: Atrib[] = [{ icon: 'casa', label: s.tipo || 'Propiedad' }]
+  if (s.superficie)   atribs.push({ icon: 'superficie', label: `${s.superficie} m²` })
+  if (s.habitaciones) atribs.push({ icon: 'dormitorio', label: +s.habitaciones === 1 ? '1 dormitorio' : `${s.habitaciones} dormitorios` })
+  if (s.banos)        atribs.push({ icon: 'bano', label: +s.banos === 1 ? '1 baño' : `${s.banos} baños` })
+  s.caracts.forEach(c => atribs.push({ icon: ICON_CARACT[c] ?? 'casa', label: c }))
 
-  const SP   = M
-  const SMY  = PH + STRIP_H / 2
+  const COLS = 5
+  const rows = Math.ceil(atribs.length / COLS)
+  const iconSize = 44
+  const rowH = 104
+  const ATRIBS_H = rows * rowH + 36
+  const atribsY = HERO_H
+  ctx.fillStyle = C.atribBg
+  ctx.fillRect(0, atribsY, W, ATRIBS_H)
 
-  // ── Grilla 4×3 de atributos ───────────────────────────────────────────────
-  const atribs: string[] = []
-  if (s.superficie)   atribs.push(`${s.superficie} m²`)
-  if (s.habitaciones) atribs.push(+s.habitaciones === 1 ? '1 hab.' : `${s.habitaciones} hab.`)
-  if (s.banos)        atribs.push(+s.banos === 1 ? '1 baño' : `${s.banos} baños`)
-  s.caracts.forEach(c => atribs.push(c))
-
-  const LOGO_ZONE = Math.round(W * 0.27)
-  const DATA_W    = W - SP * 2 - LOGO_ZONE
-  const COLS      = 3
-  const ROWS      = 4
-  const cellW     = DATA_W / COLS
-  const aFsz      = Math.round(W * 0.020)
-  const rowH      = Math.round(STRIP_H * 0.222)
-  const gridTop   = PH + (STRIP_H - rowH * ROWS) / 2 + Math.round(aFsz * 0.85)
-
-  atribs.slice(0, COLS * ROWS).forEach((a, i) => {
-    const col = i % COLS
-    const row = Math.floor(i / COLS)
-    ctx.font         = `bold ${aFsz}px Poppins`
-    ctx.fillStyle    = row === 0 ? C.acero : C.crema
-    ctx.globalAlpha  = row === 0 ? 1 : 0.85
-    ctx.textAlign    = 'left'; ctx.textBaseline = 'alphabetic'
-    ctx.fillText(a, SP + col * cellW, gridTop + row * rowH)
-    ctx.globalAlpha  = 1
+  const cellW = (W - M * 2) / COLS
+  atribs.forEach((a, i) => {
+    const col = i % COLS, row = Math.floor(i / COLS)
+    const cx = M + col * cellW + cellW / 2
+    const iy = atribsY + 22 + row * rowH
+    const icon = icons[a.icon]
+    if (icon && icon.complete) ctx.drawImage(icon, cx - iconSize / 2, iy, iconSize, iconSize)
+    ctx.font = `700 20px ${FONT_SANS}`; ctx.fillStyle = C.atribTx
+    ctx.textAlign = 'center'
+    const lines = wrapText(ctx, a.label, cellW - 10)
+    lines.slice(0, 2).forEach((line, li) => ctx.fillText(line, cx, iy + iconSize + 26 + li * 22))
+    ctx.textAlign = 'left'
   })
 
-  // ── Logo + firma — columna derecha ────────────────────────────────────────
-  const embH  = Math.round(STRIP_H * 0.58)
-  const embW  = embImg ? Math.round(embH * embImg.naturalWidth / embImg.naturalHeight) : 0
-  const logoX = W - SP - embW
+  // ── FOOTER — logo real ────────────────────────────────────────────────────
+  const FOOTER_H = Math.round(H * 0.105)
+  const footerY = H - FOOTER_H
+
+  // ── GRILLA DE FOTOS — separadas por bordes blancos bien visibles ──────────
+  const gridY = atribsY + ATRIBS_H
+  const gridH = footerY - gridY
+  ctx.save()
+  ctx.shadowColor = 'rgba(255,255,255,0.85)'; ctx.shadowBlur = 10
+  ctx.fillStyle = C.white
+  ctx.fillRect(0, gridY, W, gridH)
+  ctx.restore()
+  drawPhotoGrid(ctx, gridImgs, 6, gridY + 6, W - 12, gridH - 12, 8)
+
+  ctx.fillStyle = C.carbon
+  ctx.fillRect(0, footerY, W, FOOTER_H)
   if (embImg && embImg.complete && embImg.naturalWidth > 0) {
-    ctx.drawImage(embImg, logoX, SMY - embH / 2, embW, embH)
+    const eh = Math.round(FOOTER_H * 0.60)
+    const ew = Math.round(eh * embImg.naturalWidth / embImg.naturalHeight)
+    const lineW = Math.min(160, (W - ew - 80) / 2)
+    const cyF = footerY + FOOTER_H / 2
+    ctx.fillStyle = 'rgba(160,160,160,0.5)'
+    ctx.fillRect(W / 2 - ew / 2 - 24 - lineW, cyF, lineW, 1)
+    ctx.fillRect(W / 2 + ew / 2 + 24, cyF, lineW, 1)
+    ctx.drawImage(embImg, W / 2 - ew / 2, cyF - eh / 2, ew, eh)
   }
-  const fFsz = Math.round(W * 0.018)
-  const firmX = logoX - 12
-  ctx.font = `bold ${fFsz}px Poppins`
-  ctx.fillStyle = C.crema; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'
-  ctx.fillText('GUTLEBER', firmX, SMY - fFsz * 0.15)
-  ctx.fillText('& CO.', firmX, SMY + fFsz * 1.25)
-  ctx.font = `${Math.round(fFsz * 0.72)}px Poppins`
-  ctx.fillStyle = C.acero; ctx.globalAlpha = 0.76
-  ctx.fillText('BIENES RAÍCES', firmX, SMY + fFsz * 2.55)
-  ctx.globalAlpha = 1
 }
 
 // ── Componente principal ──────────────────────────────────────────────────────
 export default function TarjetaBuilder() {
   const [s, setS] = useState<CardState>({
     formato: '1:1', operacion: 'alquiler', tipo: 'Departamento',
-    direccion: '', superficie: '', precio: '', moneda: 'ARS',
+    direccion: '', barrio: '', superficie: '', precio: '', moneda: 'ARS',
     habitaciones: '', banos: '', caracts: new Set(),
-    fotos: [], fotoIdx: 0, offsetX: 0, offsetY: 0, zoom: 1,
+    fotos: [],
   })
+  const [vista, setVista] = useState<Vista>('portada')
 
-  const canvasRef   = useRef<HTMLCanvasElement>(null)
-  const imgRef      = useRef<HTMLImageElement | null>(null)
-  const embRef      = useRef<HTMLImageElement | null>(null)
-  const dragging    = useRef(false)
-  const dragStart   = useRef({ x: 0, y: 0, ox: 0, oy: 0 })
-  const [fontsOk, setFontsOk]     = useState(false)
-  const [phase, setPhase]         = useState<1 | 2 | 3>(1)
+  const canvasRef  = useRef<HTMLCanvasElement>(null)
+  const embRef     = useRef<HTMLImageElement | null>(null)
+  const iconsRef   = useRef<Record<string, HTMLImageElement>>({})
+  const imgsRef    = useRef<HTMLImageElement[]>([])
+  const [fontsOk, setFontsOk]       = useState(false)
+  const [imgsVersion, setImgsVersion] = useState(0)
+  const [phase, setPhase]           = useState<1 | 2 | 3>(1)
   const [propNombre, setPropNombre] = useState<string>('')
   const [searchParams] = useSearchParams()
 
   const CW = CANVAS_W[s.formato]
   const CH = CANVAS_H[s.formato]
   const displayH = Math.round(DISPLAY_W * CH / CW)
-  const ratio    = CW / DISPLAY_W
 
-  // Load fonts + emblema once
+  // Fuentes + logo + set de íconos, una vez
   useEffect(() => {
     ensureFonts().then(() => setFontsOk(true))
     const e = new Image()
-    e.onload = () => { embRef.current = e }
+    e.onload = () => { embRef.current = e; redraw() }
     e.src = '/emblema_oscuro.svg'
+
+    ICON_NAMES.forEach(name => {
+      const im = new Image()
+      im.onload = () => { iconsRef.current[name] = im; redraw() }
+      im.src = `/icons-placas/${name}.svg`
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Pre-fill from property when ?propId is present
@@ -272,7 +374,6 @@ export default function TarjetaBuilder() {
       const p = r.data
       const operacion: Operacion = p.enAlquiler && p.enVenta ? 'ambas' : p.enAlquiler ? 'alquiler' : 'venta'
       const precio = p.enAlquiler ? (p.alquilerBase ?? '') : (p.valorVenta ?? '')
-      // Normalizar URLs: mismo hostname → path relativo (evita CORS en canvas)
       const fotos: string[] = (p.imagenes ?? []).map((img: { url: string }) => {
         try {
           const u = new URL(img.url, window.location.href)
@@ -284,6 +385,7 @@ export default function TarjetaBuilder() {
       setS(prev => ({
         ...prev,
         direccion:    p.direccion ?? prev.direccion,
+        barrio:       p.barrio ?? prev.barrio,
         tipo:         TIPO_MAP[p.tipo] ?? prev.tipo,
         operacion,
         superficie:   p.superficie != null ? String(p.superficie) : prev.superficie,
@@ -291,107 +393,88 @@ export default function TarjetaBuilder() {
         banos:        p.banos != null ? String(p.banos) : prev.banos,
         precio:       precio != null && precio !== '' ? String(precio) : prev.precio,
         fotos,
-        fotoIdx: 0, offsetX: 0, offsetY: 0, zoom: 1,
       }))
+      setVista('portada')
     }).catch(() => {/* ignore — propId might be invalid */})
   }, [searchParams])
 
-  // Load photo when fotoIdx or fotos changes
+  // Cargar TODAS las fotos (necesario para la portada con grilla completa)
   useEffect(() => {
-    if (!s.fotos[s.fotoIdx]) { imgRef.current = null; redraw(); return }
-    const img = new Image()
-    img.onload  = () => { imgRef.current = img; redraw() }
-    img.onerror = () => { imgRef.current = null; redraw() }
-    img.src = s.fotos[s.fotoIdx]
-  }, [s.fotos, s.fotoIdx])
+    imgsRef.current = s.fotos.map((url, i) => {
+      const prev = imgsRef.current[i]
+      if (prev && prev.src === url) return prev
+      const im = new Image()
+      im.onload  = () => { setImgsVersion(v => v + 1) }
+      im.onerror = () => { setImgsVersion(v => v + 1) }
+      im.src = url
+      return im
+    })
+    if (typeof vista === 'number' && vista >= s.fotos.length) setVista('portada')
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.fotos])
 
-  // Redraw canvas
   const redraw = useCallback(() => {
     const canvas = canvasRef.current
     if (!canvas) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    drawCard(ctx, CW, CH, s, imgRef.current, embRef.current)
-  }, [s, CW, CH])
+    const heroImg = imgsRef.current[typeof vista === 'number' ? vista : 0] ?? null
+    const gridImgs = vista === 'portada' ? imgsRef.current : [imgsRef.current[vista]]
+    drawCard(ctx, CW, CH, s, heroImg, gridImgs, embRef.current, iconsRef.current)
+  }, [s, CW, CH, vista])
 
-  useEffect(() => { if (fontsOk) redraw() }, [s, fontsOk, redraw])
+  useEffect(() => { if (fontsOk) redraw() }, [s, fontsOk, vista, imgsVersion, redraw])
 
-  // Mouse drag handlers
-  const toCanvasX = (e: React.MouseEvent) => {
-    const rect = canvasRef.current!.getBoundingClientRect()
-    return (e.clientX - rect.left) * ratio
-  }
-  const toCanvasY = (e: React.MouseEvent) => {
-    const rect = canvasRef.current!.getBoundingClientRect()
-    return (e.clientY - rect.top) * ratio
-  }
-
-  const clampOffset = (ox: number, oy: number, zoom: number) => {
-    if (!imgRef.current) return { ox, oy }
-    const ia = imgRef.current.naturalWidth / imgRef.current.naturalHeight
-    const ca = CW / CH
-    let bw: number, bh: number
-    if (ia > ca) { bh = CH * zoom; bw = bh * ia } else { bw = CW * zoom; bh = bw / ia }
-    const maxX = (bw - CW) / 2, maxY = (bh - CH) / 2
-    return {
-      ox: Math.max(-maxX, Math.min(maxX, ox)),
-      oy: Math.max(-maxY, Math.min(maxY, oy)),
-    }
-  }
-
-  const onMouseDown = (e: React.MouseEvent) => {
-    dragging.current = true
-    dragStart.current = { x: toCanvasX(e), y: toCanvasY(e), ox: s.offsetX, oy: s.offsetY }
-  }
-  const onMouseMove = (e: React.MouseEvent) => {
-    if (!dragging.current) return
-    const dx = toCanvasX(e) - dragStart.current.x
-    const dy = toCanvasY(e) - dragStart.current.y
-    const { ox, oy } = clampOffset(dragStart.current.ox + dx, dragStart.current.oy + dy, s.zoom)
-    setS(p => ({ ...p, offsetX: ox, offsetY: oy }))
-  }
-  const onMouseUp = () => { dragging.current = false }
-
-  const onWheel = (e: React.WheelEvent) => {
-    e.preventDefault()
-    const newZoom = Math.max(1, Math.min(4, s.zoom - e.deltaY * 0.001))
-    const { ox, oy } = clampOffset(s.offsetX, s.offsetY, newZoom)
-    setS(p => ({ ...p, zoom: newZoom, offsetX: ox, offsetY: oy }))
-  }
-
-  const resetPosition = () => setS(p => ({ ...p, offsetX: 0, offsetY: 0, zoom: 1 }))
-
-  // Photo upload
+  // Subida de fotos
   const onFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(e.target.files ?? [])
     if (!files.length) return
     const urls = files.map(f => URL.createObjectURL(f))
-    setS(p => ({ ...p, fotos: [...p.fotos, ...urls], fotoIdx: p.fotos.length, offsetX: 0, offsetY: 0, zoom: 1 }))
+    setS(p => ({ ...p, fotos: [...p.fotos, ...urls] }))
+    setVista('portada')
     e.target.value = ''
   }
 
   const removeFoto = (idx: number) => {
     URL.revokeObjectURL(s.fotos[idx])
-    setS(p => {
-      const fotos = p.fotos.filter((_, i) => i !== idx)
-      return { ...p, fotos, fotoIdx: Math.min(p.fotoIdx, fotos.length - 1) }
-    })
+    setS(p => ({ ...p, fotos: p.fotos.filter((_, i) => i !== idx) }))
   }
 
-  // Download
-  const download = () => {
+  // Descarga de la vista actual
+  const downloadCurrent = (label: string) => {
     const canvas = canvasRef.current
     if (!canvas) return
     canvas.toBlob(blob => {
       if (!blob) return
       const a = document.createElement('a')
       a.href = URL.createObjectURL(blob)
-      a.download = `tarjeta-gutleber-${Date.now()}.jpg`
+      a.download = `gutleber-placa-${label}-${Date.now()}.jpg`
       a.click()
     }, 'image/jpeg', 0.92)
   }
 
-  // Toggle característica
+  // Descarga en lote: portada + una por cada foto
+  const [descargandoTodas, setDescargandoTodas] = useState(false)
+  const downloadTodas = async () => {
+    if (!s.fotos.length || descargandoTodas) return
+    setDescargandoTodas(true)
+    const secuencia: Vista[] = ['portada', ...s.fotos.map((_, i) => i)]
+    for (const v of secuencia) {
+      setVista(v)
+      await new Promise(r => setTimeout(r, 60)) // deja re-renderizar el canvas
+      const label = v === 'portada' ? 'portada' : `foto-${(v as number) + 1}`
+      downloadCurrent(label)
+      await new Promise(r => setTimeout(r, 350)) // evita que el navegador bloquee descargas seguidas
+    }
+    setDescargandoTodas(false)
+  }
+
+  // Navegación portada → foto 1 → foto 2 → ... con flechas
+  const secuenciaVistas: Vista[] = s.fotos.length ? ['portada', ...s.fotos.map((_, i) => i)] : []
+  const vistaIdx = secuenciaVistas.findIndex(v => v === vista)
+  const irAnterior = () => { if (vistaIdx > 0) setVista(secuenciaVistas[vistaIdx - 1]) }
+  const irSiguiente = () => { if (vistaIdx >= 0 && vistaIdx < secuenciaVistas.length - 1) setVista(secuenciaVistas[vistaIdx + 1]) }
+
   const toggleCaract = (c: string) => {
     setS(p => {
       const caracts = new Set(p.caracts)
@@ -502,13 +585,19 @@ export default function TarjetaBuilder() {
             </div>
           </section>
 
-          {/* Dirección */}
+          {/* Dirección + Barrio/ciudad */}
           <section>
             <p className="text-[10px] font-bold uppercase tracking-widest text-arena mb-2">Dirección</p>
             <input
               value={s.direccion}
               onChange={up('direccion')}
-              placeholder="Ej: San Martín 1234, Centro"
+              placeholder="Ej: San Martín 1234"
+              className="w-full bg-white/5 border border-white/20 rounded-lg px-3 py-2 text-sm text-white placeholder-white/40 focus:outline-none focus:border-arena mb-2"
+            />
+            <input
+              value={s.barrio}
+              onChange={up('barrio')}
+              placeholder="Barrio / ciudad — ej: Posadas"
               className="w-full bg-white/5 border border-white/20 rounded-lg px-3 py-2 text-sm text-white placeholder-white/40 focus:outline-none focus:border-arena"
             />
           </section>
@@ -606,12 +695,21 @@ export default function TarjetaBuilder() {
             </label>
             {s.fotos.length > 0 && (
               <div className="mt-2 flex flex-wrap gap-2">
+                <button
+                  onClick={() => setVista('portada')}
+                  title="Portada — todas las fotos"
+                  className={`w-12 h-12 rounded-lg border-2 flex items-center justify-center transition-colors ${
+                    vista === 'portada' ? 'border-arena bg-white/10' : 'border-transparent opacity-60 bg-white/5'
+                  }`}
+                >
+                  <LayoutGrid size={18} className="text-arena" />
+                </button>
                 {s.fotos.map((url, i) => (
                   <div key={i} className="relative group">
                     <button
-                      onClick={() => setS(p => ({ ...p, fotoIdx: i, offsetX: 0, offsetY: 0, zoom: 1 }))}
+                      onClick={() => setVista(i)}
                       className={`w-12 h-12 rounded-lg overflow-hidden border-2 transition-colors ${
-                        s.fotoIdx === i ? 'border-arena' : 'border-transparent opacity-60'
+                        vista === i ? 'border-arena' : 'border-transparent opacity-60'
                       }`}
                     >
                       <img src={url} className="w-full h-full object-cover" />
@@ -632,65 +730,63 @@ export default function TarjetaBuilder() {
         {/* ── Panel derecho: canvas ── */}
         <div className="flex-1 flex flex-col items-center justify-center gap-4 p-6 overflow-auto">
 
+          <p className="text-xs text-white/60">
+            Viendo: <span className="text-arena font-semibold">{vista === 'portada' ? 'Portada (todas las fotos)' : `Foto ${(vista as number) + 1} de ${s.fotos.length}`}</span>
+          </p>
+
           {/* Canvas */}
           <div className="relative">
             <canvas
               ref={canvasRef}
               width={CW}
               height={CH}
-              style={{ width: DISPLAY_W, height: displayH, cursor: s.fotos.length ? 'grab' : 'default' }}
+              style={{ width: DISPLAY_W, height: displayH }}
               className="rounded-xl shadow-2xl"
-              onMouseDown={onMouseDown}
-              onMouseMove={onMouseMove}
-              onMouseUp={onMouseUp}
-              onMouseLeave={onMouseUp}
-              onWheel={onWheel}
             />
-            {/* Navegación de fotos */}
-            {s.fotos.length > 1 && (
-              <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex items-center gap-2 bg-black/60 rounded-full px-3 py-1.5">
+            {secuenciaVistas.length > 1 && (
+              <>
                 <button
-                  onClick={() => setS(p => ({ ...p, fotoIdx: Math.max(0, p.fotoIdx - 1), offsetX: 0, offsetY: 0, zoom: 1 }))}
-                  disabled={s.fotoIdx === 0}
-                  className="disabled:opacity-30"
+                  onClick={irAnterior}
+                  disabled={vistaIdx <= 0}
+                  className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 flex items-center justify-center text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                 >
-                  <ChevronLeft size={14} />
+                  <ChevronLeft size={18} />
                 </button>
-                <span className="text-xs text-white/70">{s.fotoIdx + 1} / {s.fotos.length}</span>
                 <button
-                  onClick={() => setS(p => ({ ...p, fotoIdx: Math.min(p.fotos.length - 1, p.fotoIdx + 1), offsetX: 0, offsetY: 0, zoom: 1 }))}
-                  disabled={s.fotoIdx === s.fotos.length - 1}
-                  className="disabled:opacity-30"
+                  onClick={irSiguiente}
+                  disabled={vistaIdx < 0 || vistaIdx >= secuenciaVistas.length - 1}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 border border-white/20 flex items-center justify-center text-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
                 >
-                  <ChevronRight size={14} />
+                  <ChevronRight size={18} />
                 </button>
-              </div>
+                <div className="absolute bottom-3 left-1/2 -translate-x-1/2 bg-black/60 rounded-full px-3 py-1 text-xs text-white/80">
+                  {vistaIdx + 1} / {secuenciaVistas.length}
+                </div>
+              </>
             )}
           </div>
 
           {/* Controles */}
           <div className="flex items-center gap-3">
-            {s.fotos.length > 0 && (
-              <div className="flex items-center gap-2 text-xs text-white/60">
-                <span>Arrastrar para reposicionar · Scroll para zoom</span>
-                <button
-                  onClick={resetPosition}
-                  className="flex items-center gap-1 text-arena hover:text-white transition-colors ml-1"
-                >
-                  <RotateCcw size={12} /> Restablecer
-                </button>
-              </div>
-            )}
             <button
-              onClick={download}
-              className="flex items-center gap-2 bg-arena hover:bg-[#d4c0aa] text-carbon font-bold text-sm px-5 py-2.5 rounded-xl transition-colors ml-auto"
+              onClick={() => downloadCurrent(vista === 'portada' ? 'portada' : `foto-${(vista as number) + 1}`)}
+              className="flex items-center gap-2 bg-arena hover:bg-[#d4c0aa] text-carbon font-bold text-sm px-5 py-2.5 rounded-xl transition-colors"
             >
-              <Download size={15} /> Descargar tarjeta
+              <Download size={15} /> Descargar esta placa
             </button>
+            {s.fotos.length > 1 && (
+              <button
+                onClick={downloadTodas}
+                disabled={descargandoTodas}
+                className="flex items-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-bold text-sm px-5 py-2.5 rounded-xl transition-colors disabled:opacity-50"
+              >
+                <Download size={15} /> {descargandoTodas ? 'Descargando…' : `Descargar todas (${s.fotos.length + 1})`}
+              </button>
+            )}
           </div>
 
           <p className="text-white/45 text-xs">
-            {CW} × {CH} px — JPEG 92%
+            {CW} × {CH} px — JPEG 92% · Portada + una placa por cada foto, mismo formato
           </p>
         </div>
       </div>

@@ -3,12 +3,17 @@
   "nombre": "Gutleber & Co.",
   "nombre_anterior": "Gutleber & Asociados (retirado 2026-09-17, no usar más)",
   "descriptor": "Bienes Raíces",
-  "colores": {
-    "negro": "#121212",
+  "documento_madre": "brand/manual/Gutleber_Co_Manual_de_Marca.pdf — Manual de Marca V1.0, septiembre 2026. Es la fuente de verdad desde 2026-09-28, por sobre cualquier decisión ad-hoc anterior de este archivo.",
+  "colores_oficiales_de_marca": {
+    "nota": "Según el manual (pág. 7): SOLO estos 2 colores son la identidad. Los grises de brand.config no son 'colores de marca adicionales' — son recursos de interfaz, mismo criterio que el manual usa para sus propios grises editoriales.",
+    "carbon": "#202020",
+    "blanco": "#FFFFFF"
+  },
+  "grises_de_interfaz_no_son_marca": {
+    "nota": "Necesarios para que el producto (panel, sitio público) sea usable — bordes, fondos de tarjetas, texto secundario, hover states. No compiten con los 2 colores oficiales del logo, son derivados prácticos.",
     "gris_oscuro": "#2B2B2B",
     "gris_medio": "#A0A0A0",
-    "gris_claro": "#E9E9E7",
-    "blanco_roto": "#F7F7F5"
+    "gris_claro": "#E9E9E7"
   },
   "colores_funcionales_panel_interno": {
     "nota": "Solo para el panel de gestión interno (apps/web) — alertas y estados de pago. NO son colores de marca, son semántica estándar de Tailwind, ya usados en el código sin cambios.",
@@ -17,19 +22,17 @@
     "pendiente": "ámbar (amber-100/amber-700 de Tailwind)"
   },
   "tipografia": {
-    "display": "Poppins (aproximación — no es el archivo de fuente original del logo, ver notas)",
+    "display": "Poppins",
     "cuerpo": "Poppins, system-ui",
     "pesos_usados": [300, 400, 500, 600, 700],
-    "carga": "Google Fonts (https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700)"
+    "carga": "Google Fonts (https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700)",
+    "decision_2026_09_28": "El manual (pág. 8) propone Arial, pero lo aclara explícitamente como 'familia de apoyo propuesta... no identificada como la fuente original del logotipo' — no es una restricción dura como las de color/logo. Comparamos Arial Bold vs Poppins Bold en el flyer de placas el mismo día y el cliente eligió Poppins ('más linda'). Se mantiene Poppins en todo el sistema por esa decisión explícita, no por descuido del manual."
   },
   "logo": {
-    "referencia_original": "Imagen provista por el cliente 2026-09-17 — wordmark 'Gutleber & Co.' + 'BIENES RAÍCES', negro sobre blanco, sin ícono/emblema",
-    "estado": "Recreado por aproximación (tipografía Poppins) — falta el archivo vectorial original del diseñador para un match exacto",
-    "emblema_claro_svg": "apps/web/public/emblema.svg (pin negro, para fondos claros)",
-    "emblema_oscuro_svg": "apps/web/public/emblema_oscuro.svg (pin blanco, para fondos oscuros)",
-    "logo_login_svg": "apps/web/public/logo-login.svg (lockup completo, fondo oscuro)",
-    "favicon_svg": "apps/web/public/favicon.svg y apps/web-publico/public/favicon.svg",
-    "nota": "El logo de referencia es un wordmark puro sin ícono — el pin+casa que usamos en el panel/favicon es una adaptación nuestra para contextos donde se necesita una marca compacta (favicon, sidebar). No viene de la imagen original."
+    "archivo_oficial": "brand/logo/wordmark-oficial/ — 4 variantes (logo-principal-{negro,blanco}.svg con 'BIENES RAÍCES', logo-reducido-{negro,blanco}.svg sin descriptor). Vectorial real, entregado por el cliente 2026-09-19 (nota del propio manual: es una vectorización suavizada a partir de un JPEG, no el archivo tipográfico original del diseñador).",
+    "uso": "SIEMPRE el archivo — nunca redibujar el wordmark con una fuente parecida, ni recortar/rearmar sus componentes (restricciones 04 y 06 del manual). Corregido 2026-09-28 en 8 lugares donde el código dibujaba 'GUTLEBER' / '& CO.' como texto (Sidebar, MobileHeader, TarjetaBuilder, tarjeta.ts, pdf.ts ×2, contrato.ts, tarjeta-publica.ts) — todos usan ahora el logo real como imagen.",
+    "emblema_svg": "apps/web/public/emblema.svg (negro, fondos claros) y emblema_oscuro.svg (blanco, fondos oscuros) — contienen el wordmark REDUCIDO real (sin descriptor), no un ícono recortado.",
+    "favicon_ícono_pendiente": "El manual (pág. 6) dice que la firma horizontal 'no resuelve tamaños muy pequeños' y que un monograma 'necesitaría un desarrollo específico' — prohíbe recortar letras del logo para armar uno improvisado. Hasta que el diseñador entregue un monograma real, favicon/apple-touch-icon usan el wordmark reducido escalado, aceptando que a 16-32px se lee mal (limitación reconocida por el propio manual, no un bug)."
   },
   "contacto": {
     "whatsapp_display": "+54 9 3765 41-0765",
@@ -39,9 +42,10 @@
     "nota": "El handle de Instagram y el dominio (gutleberyasociados.com) NO se tocaron en este rebrand — son decisiones de contenido/infraestructura separadas, pendientes de confirmar con el cliente."
   },
   "notas": {
-    "cambio_2026_09_17": "Rebrand completo: 'Gutleber & Asociados' (azul petróleo/acero, Georgia+Arial) → 'Gutleber & Co.' (monocromático negro/blanco/gris, Poppins). Confirmado por el cliente con imagen de logo de referencia. Reemplazo total del nombre en toda la interfaz.",
+    "cambio_2026_09_17": "Rebrand completo: 'Gutleber & Asociados' (azul petróleo/acero, Georgia+Arial) → 'Gutleber & Co.' (monocromático, Poppins). Confirmado por el cliente con imagen de logo de referencia. Reemplazo total del nombre en toda la interfaz.",
+    "cambio_2026_09_28": "Manual de Marca V1.0 recibido y adoptado como fuente de verdad: paleta bajada a los 2 colores oficiales del manual (resto de los tokens re-documentados como grises de interfaz, no de marca), auditoría completa de texto/color de marca vieja (encontrados y corregidos: color copper en pdf.ts, 2 SVG huérfanos con '& ASOCIADOS'/'INMOBILIARIA BOUTIQUE' navy/copper, carpeta brand/logo/ vieja de julio 2026), y reversión del ícono '&' recortado (violaba la restricción 06 del manual) a favor del wordmark completo en todos lados.",
     "no_usar": "Ninguna paleta de color anterior: azul petróleo #0D3B4E/acero #7FA1BB (2026-07 a 2026-09), navy #0F172A/copper #B45309, tierra Carbón/Piedra/Arena/Crema del brief original, dorado/champagne (retirado 2026-07-06, sigue retirado). Tampoco 'Negocios Inmobiliarios' ni 'Inmobiliaria Boutique' como descriptor — ahora es 'Bienes Raíces'.",
-    "pendiente_backend": "El código de negocio (mensajes de WhatsApp del agente IA y cron, PDFs de contratos/liquidaciones, generador de placas para redes) todavía dice 'Gutleber & Asoc.' en ~50 lugares — no se tocó en este pase porque incluye plantillas de WhatsApp ya aprobadas en Meta (requieren re-aprobación si cambian) y documentos legales (contratos). Ver conversación del 2026-09-17 para el inventario completo.",
-    "documento_referencia": "brand/manual/Gutleber_Manual_Identidad_Visual.pdf — DESACTUALIZADO, describe la marca azul anterior. Pendiente de reemplazar por un manual nuevo."
+    "unico_pendiente_real": "Las 4 plantillas de WhatsApp ya aprobadas en Meta fueron editadas a 'Gutleber & Co.' y están en revisión (PENDING) — hasta que Meta apruebe, apps/api/src/routes/inbox.ts y apps/web/src/pages/Personas.tsx siguen mostrando 'Gutleber & Asoc.' a propósito, porque es lo que el cliente realmente recibe todavía. No tocar ahí hasta confirmar la aprobación.",
+    "documento_referencia_viejo": "brand/manual/Gutleber_Manual_Identidad_Visual.pdf — DESACTUALIZADO (marca azul anterior), reemplazado como fuente de verdad por Gutleber_Co_Manual_de_Marca.pdf V1.0. Pendiente de borrar el PDF viejo del repo."
   }
 }

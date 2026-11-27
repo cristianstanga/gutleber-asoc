@@ -189,30 +189,17 @@ export async function generarTarjeta(datos: DatosTarjeta): Promise<Buffer> {
   ctx.fillStyle = gBot
   ctx.fillRect(0, H - 520, W, 520)
 
-  // ── 3. Header — emblema + nombre de firma ────────────────────────────────────
+  // ── 3. Header — logo real (archivo, no texto redibujado) ──────────────────
   const HH = 78, HW = W - M * 2, HX = M, HY = M
   ctx.fillStyle = C.headerBg
   roundRect(ctx, HX, HY, HW, HH, 14)
 
-  // Emblema PNG
-  const embPath = path.join(IMGS_DIR, 'emblema_oscuro.png')
-  if (fs.existsSync(embPath)) {
-    const embImg = await loadImage(fs.readFileSync(embPath))
-    const eh = 52, ew = Math.round(52 * embImg.width / embImg.height)
-    ctx.drawImage(embImg, HX + 20, HY + (HH - eh) / 2, ew, eh)
-
-    // Texto firma
-    const TX = HX + 20 + ew + 16
-    ctx.font         = 'bold 22px Poppins'
-    ctx.fillStyle    = C.crema
-    ctx.textBaseline = 'alphabetic'
-    ctx.textAlign    = 'left'
-    ctx.fillText('GUTLEBER & Co.', TX, HY + 36)
-    ctx.font         = '11px Poppins'
-    ctx.fillStyle    = C.acero
-    ctx.globalAlpha  = 0.80
-    ctx.fillText('BIENES RAÍCES  ·  POSADAS, MISIONES', TX, HY + 56)
-    ctx.globalAlpha  = 1
+  // Wordmark completo (con "BIENES RAÍCES") en blanco, tal como el archivo del diseñador
+  const logoPath = path.join(IMGS_DIR, 'logo-wordmark-blanco.png')
+  if (fs.existsSync(logoPath)) {
+    const logoImg = await loadImage(fs.readFileSync(logoPath))
+    const lh = 46, lw = Math.round(lh * logoImg.width / logoImg.height)
+    ctx.drawImage(logoImg, HX + 20, HY + (HH - lh) / 2, lw, lh)
   }
 
   // ── 4. Panel inferior ────────────────────────────────────────────────────────

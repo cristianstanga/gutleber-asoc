@@ -4,11 +4,14 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Marca "Gutleber & Co." (2026-09-17) — monocromática
-        petroleo:   '#000000',  // negro — primario (antes azul petróleo)
-        acero:      '#8A8A8A',  // gris medio — acento (antes azul acero)
-        crema:      '#E9E9E7',  // fondo neutro — gris claro
-        blancoRoto: '#F7F7F5',  // fondo claro — sin cambios
+        // Marca "Gutleber & Co." — oficial según Manual de Marca V1.0 (sept. 2026):
+        // SOLO 2 colores de identidad, Carbón #202020 + Blanco #FFFFFF. acero/crema
+        // son grises de INTERFAZ (no de marca), igual criterio que el manual aplica
+        // a sus propios grises editoriales.
+        petroleo:   '#202020',  // Carbón oficial — primario
+        acero:      '#8A8A8A',  // gris de interfaz — acento (no es color de marca)
+        crema:      '#E9E9E7',  // gris de interfaz — fondo neutro (no es color de marca)
+        blancoRoto: '#FFFFFF',  // Blanco oficial
       },
       fontFamily: {
         display: ['Poppins', 'system-ui', 'sans-serif'],

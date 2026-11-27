@@ -10,7 +10,8 @@ import PropiedadCard from '../components/PropiedadCard'
 export default function PropiedadDetalle() {
   const { id } = useParams<{ id: string }>()
   const [fotoActiva, setFotoActiva] = useState(0)
-  const [tab, setTab] = useState<'fotos' | '360'>('fotos')
+  const [videoActivo, setVideoActivo] = useState(0)
+  const [tab, setTab] = useState<'fotos' | 'video' | '360'>('fotos')
 
   const { data: prop, isLoading, isError } = useQuery({
     queryKey: ['propiedad', id],
@@ -41,7 +42,7 @@ export default function PropiedadDetalle() {
       <div className="grid lg:grid-cols-3 gap-8">
         {/* Columna principal */}
         <div className="lg:col-span-2">
-          {prop.tours360.length > 0 && (
+          {(prop.videos.length > 0 || prop.tours360.length > 0) && (
             <div className="flex gap-2 mb-3">
               <button
                 onClick={() => setTab('fotos')}
@@ -49,12 +50,22 @@ export default function PropiedadDetalle() {
               >
                 Fotos
               </button>
-              <button
-                onClick={() => setTab('360')}
-                className={`text-sm px-3 py-1.5 rounded-full border ${tab === '360' ? 'bg-petroleo text-white border-petroleo' : 'border-crema text-petroleo/70'}`}
-              >
-                Tour 360°
-              </button>
+              {prop.videos.length > 0 && (
+                <button
+                  onClick={() => setTab('video')}
+                  className={`text-sm px-3 py-1.5 rounded-full border ${tab === 'video' ? 'bg-petroleo text-white border-petroleo' : 'border-crema text-petroleo/70'}`}
+                >
+                  Video
+                </button>
+              )}
+              {prop.tours360.length > 0 && (
+                <button
+                  onClick={() => setTab('360')}
+                  className={`text-sm px-3 py-1.5 rounded-full border ${tab === '360' ? 'bg-petroleo text-white border-petroleo' : 'border-crema text-petroleo/70'}`}
+                >
+                  Tour 360°
+                </button>
+              )}
             </div>
           )}
 
@@ -76,6 +87,34 @@ export default function PropiedadDetalle() {
                       className={`shrink-0 w-20 aspect-[4/3] rounded-lg overflow-hidden border-2 ${i === fotoActiva ? 'border-acero' : 'border-transparent'}`}
                     >
                       <img src={img.url} alt="" className="w-full h-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ) : tab === 'video' ? (
+            <div>
+              <div className="aspect-[4/3] bg-black rounded-xl overflow-hidden">
+                {prop.videos[videoActivo] ? (
+                  <video
+                    key={prop.videos[videoActivo].id}
+                    controls
+                    className="w-full h-full"
+                    src={prop.videos[videoActivo].url}
+                  />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-acero">Sin video cargado</div>
+                )}
+              </div>
+              {prop.videos.length > 1 && (
+                <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
+                  {prop.videos.map((v, i) => (
+                    <button
+                      key={v.id}
+                      onClick={() => setVideoActivo(i)}
+                      className={`shrink-0 text-xs px-3 py-1.5 rounded-full border ${i === videoActivo ? 'bg-petroleo text-white border-petroleo' : 'border-crema text-petroleo/70'}`}
+                    >
+                      {v.titulo || `Video ${i + 1}`}
                     </button>
                   ))}
                 </div>
