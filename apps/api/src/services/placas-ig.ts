@@ -74,7 +74,7 @@ function textos(d: DatosPlacasIG) {
   return { titulo: `${tipo} ${operacion}`, precio, sufijo, zona, lineas }
 }
 
-async function leerFoto(url: string): Promise<Buffer> {
+export async function leerFoto(url: string): Promise<Buffer> {
   const m = url.match(/\/uploads\/([^/?#]+)$/)
   if (m) {
     const local = path.join(UPLOADS_DIR, path.basename(m[1]))

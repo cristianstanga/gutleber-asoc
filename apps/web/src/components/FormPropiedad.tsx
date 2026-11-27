@@ -3,7 +3,7 @@ import type { ReactNode, ErrorInfo } from 'react'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { confirmarSiNoSonPanoramicas } from '../lib/checkPanorama'
-import { X, ChevronRight, ChevronLeft, Upload, Trash2, Sparkles, MapPin, Check, Loader2, Video, Key, ExternalLink, View, Star } from 'lucide-react'
+import { X, ChevronRight, ChevronLeft, Upload, Trash2, Sparkles, MapPin, Check, Loader2, Video, View, Star } from 'lucide-react'
 
 const MapPickerLeaflet = lazy(() => import('./MapPickerLeaflet'))
 
@@ -179,7 +179,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
   const [geocodeResults, setGeocodeResults] = useState<Array<{ lat: string; lon: string; display_name: string }>>([])
   const [iaLoading, setIaLoading] = useState(false)
   const [iaError, setIaError] = useState('')
-  const [iaResult, setIaResult] = useState<{ instagram: string; whatsapp: string; descripcion: string } | null>(null)
+  const [iaResult, setIaResult] = useState<{ instagram: string; whatsapp: string; descripcion: string; fotosAnalizadas?: number } | null>(null)
   const [generandoDesc, setGenerandoDesc] = useState(false)
   const [caracts, setCaracts] = useState<Set<string>>(new Set())
   const [saving, setSaving] = useState(false)
@@ -346,6 +346,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
     setGenerandoDesc(true)
     try {
       const r = await api.post('/ia/generar-descripcion', {
+        propiedadId: savedId,
         tipo: form.tipo, direccion: form.direccion, barrio: form.barrio,
         superficie: form.superficie || undefined, dormitorios: form.dormitorios || undefined,
         banos: form.banos || undefined, cochera: form.cochera,
@@ -364,6 +365,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
     setIaLoading(true); setIaError('')
     try {
       const r = await api.post('/ia/generar-descripcion', {
+        propiedadId: savedId,
         tipo: form.tipo, direccion: form.direccion, barrio: form.barrio,
         superficie: form.superficie || undefined,
         dormitorios: form.dormitorios || undefined,
@@ -965,46 +967,17 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                   <div className="text-center">
                     <Sparkles size={36} className="text-arena/50 mx-auto mb-3" />
                     <p className="text-white/70 text-sm font-semibold">Generación de textos con IA</p>
-                    <p className="text-white/40 text-xs mt-1">Elegí características y presioná "Generar con IA"</p>
+                    <p className="text-white/40 text-xs mt-1">Elegí características y presioná "Generar con IA". Si ya subiste fotos, la IA también las mira para describir la propiedad.</p>
                   </div>
-                  {/* API key setup guide — only when no error (error means key is set, just failed) */}
-                  {!iaError && <div className="bg-[#1a1a1a] border border-white/10 rounded-2xl p-5 space-y-3">
-                    <div className="flex items-center gap-2">
-                      <Key size={14} className="text-arena" />
-                      <p className="text-[11px] font-bold uppercase tracking-widest text-arena">Configurar API Key</p>
-                    </div>
-                    <p className="text-xs text-white/60 leading-relaxed">
-                      Para usar la IA necesitás una API key de Anthropic. Es gratis empezar con $5 de crédito.
-                    </p>
-                    <ol className="space-y-2">
-                      {[
-                        { n: '1', text: 'Entrá a console.anthropic.com', link: 'https://console.anthropic.com' },
-                        { n: '2', text: 'Creá una cuenta (o iniciá sesión)' },
-                        { n: '3', text: 'Andá a API Keys → Create Key' },
-                        { n: '4', text: 'Copiá la clave (empieza con sk-ant-...)' },
-                        { n: '5', text: 'Abrí el archivo apps/api/.env y pegala en ANTHROPIC_API_KEY=TU_CLAVE' },
-                        { n: '6', text: 'Reiniciá el servidor API' },
-                      ].map(({ n, text, link }) => (
-                        <li key={n} className="flex items-start gap-2.5 text-xs text-white/60">
-                          <span className="shrink-0 w-5 h-5 rounded-full bg-arena/20 text-arena font-bold flex items-center justify-center text-[10px]">{n}</span>
-                          {link ? (
-                            <a href={link} target="_blank" rel="noreferrer" className="text-arena hover:text-white transition-colors flex items-center gap-1">
-                              {text} <ExternalLink size={10} />
-                            </a>
-                          ) : (
-                            <span>{text}</span>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
-                    <div className="mt-2 bg-black/30 rounded-lg px-3 py-2 font-mono text-[10px] text-arena/80 select-all">
-                      ANTHROPIC_API_KEY=sk-ant-api03-...
-                    </div>
-                    <p className="text-[10px] text-white/30 mt-1">Sin API key podés igualmente guardar la propiedad con descripción manual.</p>
-                  </div>}
+
                 </div>
               ) : (
                 <div className="w-full max-w-lg space-y-4">
+                  <p className="text-[11px] text-white/40 text-center">
+                    {iaResult.fotosAnalizadas
+                      ? `✨ Escrito mirando ${iaResult.fotosAnalizadas} foto${iaResult.fotosAnalizadas > 1 ? 's' : ''} de la propiedad`
+                      : '✨ Escrito a partir de los datos (no había fotos cargadas)'}
+                  </p>
                   {[
                     { label: 'Instagram', key: 'instagram' as const, icon: '📸', rows: 3 },
                     { label: 'WhatsApp', key: 'whatsapp' as const, icon: '💬', rows: 3 },
