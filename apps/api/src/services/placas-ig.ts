@@ -37,6 +37,10 @@ const NEGRO = '#121212'
 /** Acento de redes sociales (precio) — ver brand/brand.config.json → redes.acento */
 export const ACENTO_REDES = '#9FD4EC'
 
+/** WhatsApp comercial para redes (Cintia) — decisión del cliente 2026-11-27 */
+export const WHATSAPP_COMERCIAL = '376 471-6705'
+export const WHATSAPP_COMERCIAL_LINK = 'https://wa.me/5493764716705'
+
 /** Máximo de Instagram: 10 imágenes por carrusel → portada + 8 fotos + cierre */
 const MAX_FOTOS = 9
 /** Matriz de comodidades: 4 columnas × 2 filas */
@@ -279,8 +283,18 @@ async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG, for
   const filas = filasMatriz(t.comodidades.length).length
   const altoMatriz = filas * 128
   const yMatriz = f.h - f.abajo - 92 - 40 - altoMatriz // logo (~92) + aire
-  degradeAbajo(ctx, altoMatriz + 270 + f.abajo, 0.9, f.h)
+  degradeAbajo(ctx, altoMatriz + 270 + f.abajo + (formato === 'historia' ? 220 : 0), 0.9, f.h)
   if (filas > 0) await matrizComodidades(ctx, t.comodidades, yMatriz)
+  if (formato === 'historia') {
+    // Referencia de contacto: el sticker de enlace (que la API no permite) se pone encima desde la app
+    sombra(ctx, true)
+    ctx.textAlign = 'center'
+    ctx.fillStyle = ACENTO_REDES
+    ctx.font = '34px IGPopBold'
+    ctx.fillText(`CONTACTO · WHATSAPP ${WHATSAPP_COMERCIAL}`, W / 2, yMatriz - 70)
+    ctx.textAlign = 'left'
+    sombra(ctx, false)
+  }
   await dibujarLogo(ctx, f.h, f.abajo)
 
   return c.encode('jpeg', 90)
@@ -308,7 +322,7 @@ async function cierre(): Promise<Buffer> {
   ctx.fillStyle = GRIS; ctx.font = '28px IGPopMed'
   ctx.fillText('CONSULTÁ POR WHATSAPP', W / 2, y + alto + 180)
   ctx.fillStyle = ACENTO_REDES; ctx.font = '64px IGPopBold'
-  ctx.fillText('376 541-0765', W / 2, y + alto + 265)
+  ctx.fillText(WHATSAPP_COMERCIAL, W / 2, y + alto + 265)
   ctx.fillStyle = GRIS; ctx.font = '30px IGPopReg'
   ctx.fillText('@gutleberyco', W / 2, y + alto + 330)
   ctx.font = '26px IGPopReg'
@@ -348,7 +362,7 @@ export function captionIG(
     t.comodidades.length ? `✔️ ${t.comodidades.map((c) => c.texto).join(' · ')}` : '',
     d.descripcion ? `\n${d.descripcion}` : '',
     '',
-    '📲 Consultas por WhatsApp al 376 541-0765',
+    `📲 Consultas por WhatsApp al ${WHATSAPP_COMERCIAL}`,
     '',
     `#gutleberyco #posadas #misiones #inmobiliaria #bienesraices #propiedades${d.enAlquiler ? ' #alquiler' : ''}${d.enVenta ? ' #venta' : ''}`,
   ].filter((l, i, a) => l !== '' || (i > 0 && a[i - 1] !== '')).join('\n')

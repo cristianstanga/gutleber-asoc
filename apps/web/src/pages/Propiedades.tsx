@@ -270,6 +270,9 @@ export default function Propiedades() {
                 <img src={previewIG.historia} alt="Historia" className="h-72 w-auto rounded-lg border-2 border-carbon" />
               </a>
               <p className="text-[10px] text-piedra mt-1">Historia 9:16</p>
+              <a href={previewIG.historia} download="historia-gutleber.jpg" className="text-[11px] text-carbon underline">
+                Descargar historia
+              </a>
             </div>
           )}
           {previewIG.imagenes.map((url, i) => (
@@ -292,6 +295,23 @@ export default function Propiedades() {
             />
             Publicar también en historias
           </label>
+        )}
+        {previewIG.historia && (
+          <div className="text-xs text-piedra bg-crema rounded-lg p-3 mb-4">
+            <p className="text-carbon font-medium mb-1">¿Querés el botón de WhatsApp en la historia?</p>
+            <p>
+              Instagram no deja agregar enlaces a las historias que publica un sistema. Para tenerlo: destildá
+              "Publicar también en historias", tocá <strong>Descargar historia</strong>, subila desde la app y agregá
+              el sticker <strong>Enlace</strong> con este link y el texto <strong>Contacto</strong>:
+            </p>
+            <button
+              type="button"
+              onClick={() => { navigator.clipboard.writeText('https://wa.me/5493764716705'); mostrarToast('Link copiado') }}
+              className="mt-2 font-mono text-carbon bg-white border border-gray-200 rounded px-2 py-1 hover:bg-gray-50"
+            >
+              https://wa.me/5493764716705 · copiar
+            </button>
+          </div>
         )}
         <label className="form-label">Texto del posteo</label>
         <textarea

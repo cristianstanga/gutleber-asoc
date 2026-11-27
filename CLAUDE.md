@@ -25,6 +25,8 @@ El handle de Instagram (`@gutleberasociados`) y el dominio (`gutleberyasociados.
 
 ## Contacto oficial
 
+- **WhatsApp comercial para redes (Instagram, placas): el de Cintia, 376 471-6705** (`wa.me/5493764716705`) — decisión del cliente 2026-11-27. Constante `WHATSAPP_COMERCIAL` en `apps/api/src/services/placas-ig.ts`. Ojo: los mensajes a ese número NO entran al CRM ni al agente IA (esos viven en el número oficial de abajo).
+
 - WhatsApp: +54 9 3765 41-0765 — integrado vía API oficial de Meta Cloud en `apps/api/src/services/whatsapp-meta.ts` (no confundir con la carpeta vieja `apps/api/baileys_auth_info`, que no está conectada a ningún endpoint activo).
   - Re-registrado el 2026-11-27 → **Phone Number ID `1462462540282792`** (cargado en Dokploy). Negocio Meta "Gutleber & Asoc." (`1975003893122631`), app `1520190126476921`, system user "Employee".
   - Meta usa el esquema nuevo de cuentas: la cuenta de mensajería `1748009346185242` tiene plantillas + webhook, y la `1942301297139341` es la que **cobra** (tiene la tarjeta). El token del system user tiene que tener asignadas **ambas** — un token guarda la lista de activos del momento en que se generó, así que si se asigna un activo nuevo hay que generar un token nuevo.
