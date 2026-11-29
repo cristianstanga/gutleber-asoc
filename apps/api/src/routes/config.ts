@@ -25,8 +25,11 @@ export const DEFAULTS: Record<string, string> = {
   [CLAVES_CONFIG.CONTACTO_WHATSAPP]: '5493765410765',
   [CLAVES_CONFIG.CONTACTO_EMAIL]: '',
   [CLAVES_CONFIG.INSTAGRAM_USUARIO]: 'gutleberyco',
-  [CLAVES_CONFIG.TEXTO_NOSOTROS]: '',
-  [CLAVES_CONFIG.TEXTO_SERVICIOS]: '',
+  // Textos iniciales del sitio (2026-11-29) — se pueden reemplazar desde Configuración del agente
+  [CLAVES_CONFIG.TEXTO_NOSOTROS]:
+    'Gutleber & Co. es un grupo dedicado a los bienes raíces en Posadas, Misiones, con más de diez años de trayectoria en el mercado inmobiliario de la región.\n\nEl equipo combina el conocimiento profundo del territorio con una mirada tecnológica y operativa de la gestión. Cada alquiler, venta y administración se apoya en procesos ordenados y herramientas propias que permiten seguir contratos, cobros y liquidaciones en tiempo real, con información clara y disponible para propietarios e inquilinos.\n\nLa búsqueda es constante: una gestión eficiente, transparente y cercana, en la que cada propiedad recibe el cuidado que merece y cada cliente sabe, en todo momento, en qué punto está su operación.\n\nLa firma cuenta con la matriculación profesional de Cintia Gutleber, Corredora Pública Inmobiliaria (Mat. CCPIM N° 56).',
+  [CLAVES_CONFIG.TEXTO_SERVICIOS]:
+    'Administración de alquileres\nGestión integral de la propiedad alquilada: cobro mensual, liquidación y transferencia al propietario, ajustes por índice según contrato, seguimiento de vencimientos y comunicación directa con los inquilinos. Cada propietario accede en línea al estado de sus propiedades y a sus liquidaciones.\n\nAlquileres\nPublicación y difusión de la propiedad, coordinación de visitas, verificación de requisitos y garantías, y redacción de contratos conforme a la normativa vigente.\n\nVentas\nAcompañamiento en todo el proceso: valuación de la propiedad, publicación, visitas, negociación y coordinación hasta la escritura.\n\nTasaciones\nValuación profesional de inmuebles a cargo de corredora matriculada, basada en el mercado real de Posadas y la región.',
 }
 
 // Estado de la conexión con Instagram (solo lectura)
@@ -37,7 +40,7 @@ router.get('/instagram/estado', async (_req, res) => {
 router.get('/', async (_req, res) => {
   const items = await prisma.configSistema.findMany()
   const mapa: Record<string, string> = { ...DEFAULTS }
-  for (const item of items) mapa[item.clave] = item.valor
+  for (const item of items) if (item.valor.trim()) mapa[item.clave] = item.valor
   res.json(mapa)
 })
 

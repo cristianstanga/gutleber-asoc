@@ -102,7 +102,7 @@ router.get('/config', async (_req, res) => {
   const items = await prisma.configSistema.findMany({ where: { clave: { in: CLAVES_PUBLICAS } } })
   const mapa: Record<string, string> = {}
   for (const clave of CLAVES_PUBLICAS) mapa[clave] = DEFAULTS[clave] ?? ''
-  for (const item of items) mapa[item.clave] = item.valor
+  for (const item of items) if (item.valor.trim()) mapa[item.clave] = item.valor // vacío → texto por defecto
   res.json(mapa)
 })
 
