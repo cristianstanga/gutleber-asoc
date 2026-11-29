@@ -5,6 +5,7 @@ import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
 import { List, Map as MapIcon } from 'lucide-react'
 import { getPropiedades, TIPO_LABEL, FiltrosPropiedades } from '../lib/api'
 import PropiedadCard from '../components/PropiedadCard'
+import { urlPropiedad } from '../lib/empresa'
 
 export default function Propiedades() {
   const [params, setParams] = useSearchParams()
@@ -104,7 +105,7 @@ export default function Propiedades() {
               {conUbicacion.map((p) => (
                 <Marker key={p.id} position={[p.lat!, p.lng!]}>
                   <Popup>
-                    <a href={`/propiedades/${p.id}`} className="font-semibold">{p.direccion}</a>
+                    <a href={urlPropiedad(p)} className="font-semibold">{p.direccion}</a>
                   </Popup>
                 </Marker>
               ))}

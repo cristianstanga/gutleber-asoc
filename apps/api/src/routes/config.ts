@@ -23,7 +23,7 @@ export const DEFAULTS: Record<string, string> = {
     'Lunes a viernes de 9 a 18hs, sábados de 9 a 13hs. No se coordinan visitas domingos ni feriados.',
   [CLAVES_CONFIG.CONTACTO_TELEFONO]: '+54 9 3765 41-0765',
   [CLAVES_CONFIG.CONTACTO_WHATSAPP]: '5493765410765',
-  [CLAVES_CONFIG.CONTACTO_EMAIL]: '',
+  [CLAVES_CONFIG.CONTACTO_EMAIL]: 'contacto@gutleberyco.com',
   [CLAVES_CONFIG.INSTAGRAM_USUARIO]: 'gutleberyco',
   // Textos iniciales del sitio (2026-11-29) — se pueden reemplazar desde Configuración del agente
   [CLAVES_CONFIG.TEXTO_NOSOTROS]:

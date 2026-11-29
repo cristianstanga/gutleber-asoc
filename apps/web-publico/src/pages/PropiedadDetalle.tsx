@@ -2,13 +2,16 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapContainer, TileLayer, Marker } from 'react-leaflet'
-import { BedDouble, Bath, Ruler, Car, Calendar, MessageCircle, Check } from 'lucide-react'
+import { BedDouble, Bath, Ruler, Car, Calendar, MessageCircle, Check, MapPin, BadgeCheck } from 'lucide-react'
 import { getPropiedad, getConfig, TIPO_LABEL, precioPropiedad, waLink } from '../lib/api'
 import Tour360Viewer from '../components/Tour360Viewer'
 import PropiedadCard from '../components/PropiedadCard'
+import { EMPRESA, tituloPropiedad, idDesdeSlug } from '../lib/empresa'
 
 export default function PropiedadDetalle() {
-  const { id } = useParams<{ id: string }>()
+  // Acepta la dirección legible (/propiedad/<titulo>-<id>) y la vieja (/propiedades/<id>)
+  const { id: idParam, slug } = useParams<{ id?: string; slug?: string }>()
+  const id = idParam ?? (slug ? idDesdeSlug(slug) : undefined)
   const [fotoActiva, setFotoActiva] = useState(0)
   const [videoActivo, setVideoActivo] = useState(0)
   const [tab, setTab] = useState<'fotos' | 'video' | '360'>('fotos')
@@ -31,12 +34,13 @@ export default function PropiedadDetalle() {
   }
 
   const whatsapp = config?.contacto_whatsapp || '5493765410765'
-  const waHref = waLink(whatsapp, `Hola! Vi la propiedad en ${prop.direccion} y quiero más información.`)
+  const titulo = tituloPropiedad(prop)
+  const waHref = waLink(whatsapp, `Hola! Me interesa la propiedad "${titulo}" (${prop.direccion}) que vi en ${window.location.href} — ¿me pasan más información?`)
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
       <nav className="text-xs text-petroleo/50 mb-4">
-        <Link to="/propiedades" className="hover:underline">Propiedades</Link> / {TIPO_LABEL[prop.tipo]}
+        <Link to="/" className="hover:underline">Inicio</Link> / <Link to="/propiedades" className="hover:underline">Propiedades</Link> / {titulo}
       </nav>
 
       <div className="grid lg:grid-cols-3 gap-8">
@@ -130,8 +134,8 @@ export default function PropiedadDetalle() {
               {prop.enAlquiler && <span className="bg-acero text-petroleo text-xs font-semibold px-2 py-0.5 rounded-full">En alquiler</span>}
               <span className="text-xs text-acero font-semibold uppercase tracking-wide">{TIPO_LABEL[prop.tipo]}</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl text-petroleo">{prop.direccion}</h1>
-            {prop.barrio && <p className="text-petroleo/60 mt-1">{prop.barrio}, Posadas, Misiones</p>}
+            <h1 className="font-display text-2xl sm:text-3xl text-petroleo">{titulo}</h1>
+            <p className="text-petroleo/60 mt-1 flex items-center gap-1"><MapPin size={14} /> {prop.direccion}{prop.barrio ? `, ${prop.barrio}` : ''}, Posadas, Misiones</p>
 
             <div className="flex flex-wrap gap-5 mt-5 py-4 border-y border-crema text-sm text-petroleo/80">
               {!!prop.dormitorios && <span className="flex items-center gap-1.5"><BedDouble size={17} /> {prop.dormitorios} dormitorios</span>}
@@ -161,6 +165,13 @@ export default function PropiedadDetalle() {
               </div>
             )}
 
+            {prop.entorno && (
+              <div className="mt-6">
+                <h2 className="font-display text-lg text-petroleo mb-2">Ubicación y entorno</h2>
+                <p className="text-petroleo/80 whitespace-pre-line leading-relaxed">{prop.entorno}</p>
+              </div>
+            )}
+
             {prop.lat != null && prop.lng != null && (
               <div className="mt-6">
                 <h2 className="font-display text-lg text-petroleo mb-2">Ubicación</h2>
@@ -172,6 +183,11 @@ export default function PropiedadDetalle() {
                 </div>
               </div>
             )}
+
+            <p className="mt-8 text-[11px] text-petroleo/50 leading-relaxed border-t border-crema pt-4">
+              La información, medidas y superficies son aproximadas y fueron provistas por el propietario. El precio y la disponibilidad
+              están sujetos a confirmación. Las imágenes son ilustrativas. Ver <Link to="/terminos" className="underline">términos y condiciones</Link>.
+            </p>
           </div>
         </div>
 
@@ -187,7 +203,16 @@ export default function PropiedadDetalle() {
             >
               <MessageCircle size={18} /> Consultar por WhatsApp
             </a>
-            <p className="text-xs text-petroleo/50 mt-3 text-center">Gutleber & Co. — Posadas, Misiones</p>
+            <p className="text-xs text-petroleo/60 mt-2 text-center">Consultá disponibilidad, visitas y condiciones.</p>
+            <div className="mt-5 pt-4 border-t border-crema flex items-start gap-3">
+              <BadgeCheck size={20} className="text-petroleo shrink-0 mt-0.5" />
+              <div className="text-xs text-petroleo/70 leading-relaxed">
+                <p className="font-semibold text-petroleo">{EMPRESA.nombre}</p>
+                <p>Corredora responsable: {EMPRESA.responsable}</p>
+                <p>Corredora Pública Inmobiliaria · {EMPRESA.matricula}</p>
+                <p className="mt-1">{EMPRESA.direccion}, {EMPRESA.ciudad}</p>
+              </div>
+            </div>
           </div>
         </aside>
       </div>

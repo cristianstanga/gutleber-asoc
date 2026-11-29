@@ -100,6 +100,7 @@ model Propiedad {
   indiceActual     Indice?
   periodicidadAjuste Int?          // meses entre ajustes ofrecidos (3 = trimestral) — se define al publicar, antes de tener un contrato firmado
   valorVenta       Float?
+  entorno          String?           // "Ubicación y entorno": qué hay cerca (lo escribe Cintia)
   descripcion      String?
   notas            String?
   instagramPostId  String?

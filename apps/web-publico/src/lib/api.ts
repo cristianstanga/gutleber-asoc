@@ -23,6 +23,7 @@ export interface Propiedad {
   alquilerBase: number | null
   valorVenta: number | null
   descripcion: string | null
+  entorno?: string | null
   destacada: boolean
   amenities: string[]
   lat: number | null

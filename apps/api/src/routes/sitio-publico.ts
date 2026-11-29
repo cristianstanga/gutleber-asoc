@@ -23,6 +23,17 @@ const includePublico = {
   vinculos: { where: { activo: true }, select: { tipo: true } },
 }
 
+// Campos que se pueden mostrar en el sitio. NUNCA exponer notas internas, propietario,
+// vínculos, datos de índice/administración ni métricas internas.
+const CAMPOS_PUBLICOS = [
+  'id', 'direccion', 'tipo', 'superficie', 'dormitorios', 'banos', 'cochera', 'antiguedad', 'piso',
+  'enAlquiler', 'enVenta', 'alquilerBase', 'valorVenta', 'descripcion', 'entorno', 'destacada', 'amenities',
+  'lat', 'lng', 'barrio', 'imagenes', 'videos', 'tours360',
+] as const
+function aPublico<T extends Record<string, unknown>>(p: T) {
+  return Object.fromEntries(CAMPOS_PUBLICOS.filter((k) => k in p).map((k) => [k, p[k]]))
+}
+
 // Filtra solo las que están realmente disponibles (misma regla que el catálogo de WhatsApp)
 function filtrarDisponibles<T extends { enAlquiler: boolean; enVenta: boolean; vinculos: { tipo: TipoVinculo }[] }>(props: T[]) {
   return props.filter((p) => {
@@ -55,7 +66,7 @@ router.get('/propiedades', async (req, res) => {
     orderBy: { createdAt: 'desc' },
   })
 
-  res.json(filtrarDisponibles(propiedades))
+  res.json(filtrarDisponibles(propiedades).map(aPublico))
 })
 
 router.get('/propiedades/:id', async (req, res) => {
@@ -81,7 +92,7 @@ router.get('/propiedades/:id', async (req, res) => {
     take: 6,
   })
 
-  res.json({ ...prop, similares: filtrarDisponibles(similaresRaw).slice(0, 3) })
+  res.json({ ...aPublico(prop), similares: filtrarDisponibles(similaresRaw).slice(0, 3).map(aPublico) })
 })
 
 // ─── Config institucional ───────────────────────────────────────────────────

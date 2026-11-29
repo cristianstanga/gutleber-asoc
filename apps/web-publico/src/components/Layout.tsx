@@ -3,11 +3,14 @@ import { Link, NavLink, Outlet } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Menu, X, MessageCircle, Instagram } from 'lucide-react'
 import { getConfig, waLink } from '../lib/api'
+import { EMPRESA } from '../lib/empresa'
 
 const NAV = [
   { to: '/propiedades', label: 'Propiedades' },
   { to: '/servicios', label: 'Servicios' },
+  { to: '/tasaciones', label: 'Tasaciones' },
   { to: '/nosotros', label: 'Nosotros' },
+  { to: '/preguntas-frecuentes', label: 'Preguntas' },
   { to: '/blog', label: 'Blog' },
   { to: '/contacto', label: 'Contacto' },
 ]
@@ -105,7 +108,12 @@ export default function Layout() {
                   <MessageCircle size={14} /> {config?.contacto_telefono || '+54 9 3765 41-0765'}
                 </a>
               </li>
-              {config?.contacto_email && <li>{config.contacto_email}</li>}
+              <li><a href={`mailto:${config?.contacto_email || EMPRESA.email}`} className="hover:text-acero transition-colors">{config?.contacto_email || EMPRESA.email}</a></li>
+              <li>
+                <a href={EMPRESA.mapsUrl} target="_blank" rel="noopener noreferrer" className="hover:text-acero transition-colors">
+                  {EMPRESA.direccion} · {EMPRESA.ciudad}
+                </a>
+              </li>
               <li>
                 <a
                   href={`https://instagram.com/${config?.instagram_usuario || 'gutleberyco'}`}
@@ -118,8 +126,20 @@ export default function Layout() {
             </ul>
           </div>
         </div>
-        <div className="border-t border-blancoRoto/10 text-center text-xs py-4">
-          © {new Date().getFullYear()} Gutleber & Co. · Mat. CCPIM N° 56 · Todos los derechos reservados.
+        <div className="border-t border-blancoRoto/10 text-xs py-5 px-4 text-center space-y-2 text-blancoRoto/60">
+          <p className="space-x-3">
+            <Link to="/terminos" className="hover:text-acero">Términos y condiciones</Link>
+            <Link to="/privacidad" className="hover:text-acero">Privacidad y cookies</Link>
+            <a href={EMPRESA.defensaConsumidor} target="_blank" rel="noopener noreferrer" className="hover:text-acero">Defensa del Consumidor</a>
+          </p>
+          <p>
+            © {new Date().getFullYear()} {EMPRESA.nombre} · {EMPRESA.responsable}, Corredora Pública Inmobiliaria {EMPRESA.matricula} · CUIT {EMPRESA.cuit}
+          </p>
+          <p className="max-w-3xl mx-auto text-[10px] leading-relaxed text-blancoRoto/40">
+            La Agencia de Acceso a la Información Pública, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de
+            atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas
+            vigentes en materia de protección de datos personales.
+          </p>
         </div>
       </footer>
 

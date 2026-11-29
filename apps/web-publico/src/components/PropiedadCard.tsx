@@ -1,13 +1,14 @@
 import { Link } from 'react-router-dom'
 import { BedDouble, Bath, Ruler, Star, View } from 'lucide-react'
 import { Propiedad, TIPO_LABEL, precioPropiedad } from '../lib/api'
+import { urlPropiedad } from '../lib/empresa'
 
 export default function PropiedadCard({ p }: { p: Propiedad }) {
   const foto = p.imagenes[0]?.url
 
   return (
     <Link
-      to={`/propiedades/${p.id}`}
+      to={urlPropiedad(p)}
       className="group bg-white rounded-xl overflow-hidden border border-crema shadow-sm hover:shadow-md transition-shadow flex flex-col"
     >
       <div className="relative aspect-[4/3] bg-crema overflow-hidden">

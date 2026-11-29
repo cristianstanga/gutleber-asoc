@@ -43,6 +43,7 @@ interface PropForm {
   periodicidadAjuste: number | ''
   valorVenta: number | ''
   descripcion: string
+  entorno: string
   notas: string
   lat: number | null
   lng: number | null
@@ -77,6 +78,7 @@ interface PropiedadConMedia {
   periodicidadAjuste?: number | '' | null
   valorVenta?: number | '' | null
   descripcion?: string | null
+  entorno?: string | null
   notas?: string | null
   lat?: number | null
   lng?: number | null
@@ -113,6 +115,7 @@ function fromProp(p?: PropiedadConMedia | null): PropForm {
     periodicidadAjuste: p?.periodicidadAjuste != null ? p.periodicidadAjuste : '',
     valorVenta: p?.valorVenta != null ? p.valorVenta : '',
     descripcion: p?.descripcion ?? '',
+    entorno: p?.entorno ?? '',
     notas: p?.notas ?? '',
     lat: p?.lat ?? null,
     lng: p?.lng ?? null,
@@ -390,7 +393,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
   async function finalize() {
     setSaving(true)
     try {
-      if (savedId) await api.put(`/propiedades/${savedId}`, { descripcion: form.descripcion, notas: form.notas })
+      if (savedId) await api.put(`/propiedades/${savedId}`, { descripcion: form.descripcion, entorno: form.entorno || null, notas: form.notas })
       qc.invalidateQueries({ queryKey: ['propiedades'] })
       onClose()
     } catch { setSaveError('Error al guardar.') }
@@ -939,6 +942,13 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                 <textarea className={INPUT + " resize-none"} rows={5} value={form.descripcion}
                   onChange={e => set('descripcion', e.target.value)}
                   placeholder="Se usa al publicar en redes sociales y en el bot de WhatsApp..." />
+              </div>
+
+              <div>
+                <label className="text-xs font-semibold text-white/60 uppercase tracking-wider">Ubicación y entorno</label>
+                <textarea className={INPUT + " resize-none mt-1"} rows={3} value={form.entorno}
+                  onChange={e => set('entorno', e.target.value)}
+                  placeholder="Qué hay cerca: escuelas, supermercados, transporte, Costanera... (se muestra en la ficha del sitio web)" />
               </div>
 
               <Field label="Notas internas">

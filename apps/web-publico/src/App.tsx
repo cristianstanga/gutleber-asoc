@@ -9,6 +9,9 @@ import Contacto from './pages/Contacto'
 import Blog from './pages/Blog'
 import BlogPost from './pages/BlogPost'
 import NotFound from './pages/NotFound'
+import Tasaciones from './pages/Tasaciones'
+import PreguntasFrecuentes from './pages/PreguntasFrecuentes'
+import { Terminos, Privacidad } from './pages/Legales'
 
 export default function App() {
   return (
@@ -17,6 +20,11 @@ export default function App() {
         <Route path="/" element={<Home />} />
         <Route path="/propiedades" element={<Propiedades />} />
         <Route path="/propiedades/:id" element={<PropiedadDetalle />} />
+        <Route path="/propiedad/:slug" element={<PropiedadDetalle />} />
+        <Route path="/tasaciones" element={<Tasaciones />} />
+        <Route path="/preguntas-frecuentes" element={<PreguntasFrecuentes />} />
+        <Route path="/terminos" element={<Terminos />} />
+        <Route path="/privacidad" element={<Privacidad />} />
         <Route path="/nosotros" element={<Nosotros />} />
         <Route path="/servicios" element={<Servicios />} />
         <Route path="/contacto" element={<Contacto />} />
