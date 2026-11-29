@@ -4,7 +4,7 @@ import { prisma } from '../index'
 
 const router = Router()
 
-const EMAIL_DEMO = 'demo.propietario@gutleberyasociados.com'
+const EMAIL_DEMO = 'demo.propietario@gutleberyco.com'
 
 // DELETE /api/seed-demo — limpia todos los datos demo
 router.delete('/', async (_req, res) => {

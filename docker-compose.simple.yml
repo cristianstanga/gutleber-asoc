@@ -42,7 +42,7 @@ services:
       JWT_EXPIRES_IN: 7d
       NODE_ENV: production
       PORT: 3001
-      CORS_ORIGIN: ${CORS_ORIGIN:-https://app.gutleberyco.com,https://gutleberyco.com,https://www.gutleberyco.com,https://app.gutleberyasociados.com,https://gutleberyasociados.com}
+      CORS_ORIGIN: ${CORS_ORIGIN:-https://app.gutleberyco.com,https://gutleberyco.com,https://www.gutleberyco.com}
       PUBLIC_URL: ${APP_URL:-https://app.gutleberyco.com}
       APP_URL: ${APP_URL:-https://app.gutleberyco.com}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY}

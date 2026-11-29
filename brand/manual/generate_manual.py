@@ -809,7 +809,7 @@ y = section_header(c, 11, "Instagram", y, on_dark=True)
 y -= 10
 
 ig_fields = [
-    ("Username",          "@gutleberasociados"),
+    ("Username",          "@gutleberyco"),
     ("Alternativo",       "@gutleber.asoc (si el principal no está disponible)"),
     ("Nombre visible",    "Gutleber & Asociados"),
     ("Categoría de cuenta","Agencia inmobiliaria"),
@@ -1163,7 +1163,7 @@ c.drawCentredString(W / 2, H * 0.41, "Cada decisión aquí tiene una razón.")
 draw_rule(c, 40*mm, H * 0.38, W - 80*mm, CHAMPAGNE, 0.5)
 
 set_font(c, 'sans', 8)
-c.drawCentredString(W / 2, H * 0.34, "@gutleberasociados  ·  Posadas, Misiones  ·  2026")
+c.drawCentredString(W / 2, H * 0.34, "@gutleberyco  ·  Posadas, Misiones  ·  2026")
 
 c.showPage()
 c.save()

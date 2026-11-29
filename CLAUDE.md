@@ -21,7 +21,7 @@ Los mensajes de WhatsApp (agente IA, cron jobs de pagos/visitas/índices), los P
 
 **Plantillas de WhatsApp**: las 4 (`gutleber_contacto`, `gutleber_recibo`, `gutleber_transferencia`, `gutleber_pago_cobrado`) quedaron **aprobadas por Meta con el texto "Gutleber & Co."** (confirmado 2026-11-27). `apps/api/src/routes/inbox.ts` ya espeja el texto nuevo.
 
-**Dominio e Instagram (2026-11-29)**: dominio oficial **gutleberyco.com** (sitio) y **app.gutleberyco.com** (panel). También se compró **gutleberandco.com** (redirige al oficial). Ambos en Hostinger, vencen 2027-11-27. El dominio viejo `gutleberyasociados.com` redirige (301) al nuevo, **salvo `/api`** del panel, que sigue respondiendo porque el webhook de WhatsApp en Meta todavía apunta ahí — pendiente moverlo y recién después dar de baja el viejo. Las URLs de archivos en la base se migraron con `20261129180000_dominio_gutleberyco`. Instagram: **@gutleberyco**.
+**Dominio e Instagram (2026-11-29)**: dominio oficial **gutleberyco.com** (sitio) y **app.gutleberyco.com** (panel). También se compró **gutleberandco.com**, solo para quien lea el "&" como "and": redirige al oficial y no se publica en ningún lado. Ambos en Hostinger, vencen 2027-11-27. El dominio anterior se **dio de baja** el 2026-11-29 (se quitó de Dokploy y del código; las únicas menciones que quedan son las migraciones SQL que lo reescribieron, que no se editan). Webhook de WhatsApp: `https://app.gutleberyco.com/api/webhooks/whatsapp`. Instagram: **@gutleberyco**.
 
 ## Contacto oficial
 
