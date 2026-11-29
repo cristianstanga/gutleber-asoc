@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
 import { sendText } from '../services/whatsapp-meta'
-import type { Persona } from '@prisma/client'
+import { EtapaConversacion, type Persona } from '@prisma/client'
 
 const router = Router()
 
@@ -112,6 +112,26 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
     return
   }
 
+  // Propietarios e inquilinos también pueden ser clientes: si preguntan por una propiedad
+  // (o eligen la opción 3), los atiende el agente de ventas en vez del menú de su cuenta.
+  if (persona?.tipo === 'PROPIETARIO' || persona?.tipo === 'INQUILINO') {
+    const msg = texto.trim().toLowerCase()
+    if (/^(menu|menú|inicio|volver)$/.test(msg)) {
+      // Vuelve al menú de su cuenta
+      conv = await prisma.conversacion.update({ where: { id: conv.id }, data: { etapa: EtapaConversacion.NUEVO } })
+    } else {
+      const eligioMenu = /^[12]$/.test(msg)
+      const yaEnConsulta = conv.etapa !== EtapaConversacion.NUEVO && ETAPAS_CONSULTA.includes(conv.etapa)
+      if (!eligioMenu && (msg === '3' || BUSQUEDA.test(msg) || yaEnConsulta)) {
+        if (conv.etapa === EtapaConversacion.NUEVO) {
+          await prisma.conversacion.update({ where: { id: conv.id }, data: { etapa: EtapaConversacion.CONSULTANDO } })
+        }
+        responderAgente(conv.id, from).catch(err => logger.error({ err }, '❌ Agente IA (cliente conocido)'))
+        return
+      }
+    }
+  }
+
   // Enrutar según tipo de persona
   if (persona?.tipo === 'PROPIETARIO') {
     await manejarPropietario(from, texto, persona, conv.id).catch(err =>
@@ -127,6 +147,15 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
     )
   }
 }
+
+// Etapas en las que la conversación está en modo consulta con el agente de ventas
+const ETAPAS_CONSULTA: EtapaConversacion[] = [
+  EtapaConversacion.CONSULTANDO, EtapaConversacion.INTERESADO,
+  EtapaConversacion.RECOPILANDO, EtapaConversacion.VISITA_PENDIENTE,
+]
+
+// Señales de que alguien busca o consulta por una propiedad (no por su cuenta)
+const BUSQUEDA = /(busc|quiero (alquilar|comprar)|me interesa|interesad|disponib|(tenes|tenés|tienen|hay) (alguna|algun|algún|una|un|casa|casas|depto|deptos|departamento|local|terreno|oficina)|en venta|para alquilar|para comprar|visitar|visita|otra propiedad|que propiedades|qué propiedades)/i
 
 async function saveOutgoing(convId: string, from: string, texto: string) {
   await prisma.inboxItem.create({
@@ -213,7 +242,8 @@ async function manejarPropietario(from: string, texto: string, persona: Persona,
   const respuesta = `Hola ${persona.nombre}! 👋 Soy el asistente de *Gutleber & Co.*\n\n` +
     `¿En qué te puedo ayudar?\n\n` +
     `*1* — Estado de mis propiedades\n` +
-    `*2* — Hablar con Cintia\n\n` +
+    `*2* — Hablar con Cintia\n` +
+    `*3* — Buscar o consultar otra propiedad\n\n` +
     `Respondé con el número de la opción.`
   await sendText(from, respuesta)
   await saveOutgoing(convId, from, respuesta)
@@ -290,7 +320,8 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
   const respuesta = `Hola ${persona.nombre}! 👋 Soy el asistente de *Gutleber & Co.*\n\n` +
     `¿En qué te puedo ayudar?\n\n` +
     `*1* — Estado de mi alquiler\n` +
-    `*2* — Hablar con Cintia\n\n` +
+    `*2* — Hablar con Cintia\n` +
+    `*3* — Buscar o consultar otra propiedad\n\n` +
     `Respondé con el número de la opción.`
   await sendText(from, respuesta)
   await saveOutgoing(convId, from, respuesta)
