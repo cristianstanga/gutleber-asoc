@@ -1,4 +1,4 @@
-import { logger } from '../index'
+import { logger, prisma } from '../index'
 
 const GRAPH_URL = 'https://graph.facebook.com/v25.0'
 
@@ -29,7 +29,61 @@ function toMetaPhone(phone: string): string {
   return digits
 }
 
-async function metaPost(endpoint: string, body: object): Promise<Record<string, unknown>> {
+// ── Protecciones de envío ─────────────────────────────────────────────────────
+// 1. Fuera de producción (la Mac de desarrollo) no sale ningún WhatsApp real, salvo WA_PERMITIR_LOCAL=true.
+// 2. WA_MODO_PRUEBA=<número>: todo mensaje a una PERSONA CARGADA (inquilinos, propietarios) se desvía a ese
+//    número con un encabezado. Los interesados nuevos (sin ficha) se siguen atendiendo normal.
+
+const ultimos10 = (n: string) => n.replace(/\D/g, '').slice(-10)
+
+let personasCache: { at: number; mapa: Map<string, string> } | null = null
+async function personaPorNumero(numero: string): Promise<string | null> {
+  if (!personasCache || Date.now() - personasCache.at > 5 * 60_000) {
+    const personas = await prisma.persona.findMany({
+      where: { whatsapp: { not: null } },
+      select: { nombre: true, apellido: true, whatsapp: true },
+    })
+    const mapa = new Map<string, string>()
+    for (const p of personas) if (p.whatsapp) mapa.set(ultimos10(p.whatsapp), `${p.nombre} ${p.apellido ?? ''}`.trim())
+    personasCache = { at: Date.now(), mapa }
+  }
+  return personasCache.mapa.get(ultimos10(numero)) ?? null
+}
+
+type CuerpoMensaje = {
+  to?: string
+  type?: string
+  text?: { body: string }
+  image?: { caption?: string }
+  document?: { caption?: string }
+}
+
+/** Devuelve el cuerpo a enviar (desviado si corresponde) o null si no hay que enviar nada. */
+async function aplicarProtecciones(body: CuerpoMensaje): Promise<CuerpoMensaje | null> {
+  if (process.env.NODE_ENV !== 'production' && process.env.WA_PERMITIR_LOCAL !== 'true') {
+    logger.warn(`🧪 WhatsApp NO enviado (entorno ${process.env.NODE_ENV ?? 'desarrollo'}) → ${body.to}: ${body.text?.body?.slice(0, 80) ?? body.type}`)
+    return null
+  }
+  const prueba = process.env.WA_MODO_PRUEBA
+  if (!prueba || !body.to || ultimos10(body.to) === ultimos10(prueba)) return body
+  const nombre = await personaPorNumero(body.to)
+  if (!nombre) return body // interesado nuevo: se atiende normal
+  const aviso = `🧪 PRUEBA — iba a: ${nombre} (${body.to})\n\n`
+  const desviado: CuerpoMensaje = { ...body, to: toMetaPhone(prueba) }
+  if (desviado.text) desviado.text = { ...desviado.text, body: aviso + desviado.text.body }
+  if (desviado.image) desviado.image = { ...desviado.image, caption: aviso + (desviado.image.caption ?? '') }
+  if (desviado.document) desviado.document = { ...desviado.document, caption: aviso + (desviado.document.caption ?? '') }
+  logger.warn(`🧪 Modo prueba: mensaje para ${nombre} (${body.to}) desviado a ${prueba}`)
+  return desviado
+}
+
+async function metaPost(endpoint: string, bodyOriginal: object): Promise<Record<string, unknown>> {
+  let body: object = bodyOriginal
+  if (endpoint === 'messages') {
+    const protegido = await aplicarProtecciones(bodyOriginal as CuerpoMensaje)
+    if (!protegido) return { simulado: true }
+    body = protegido
+  }
   const { phoneNumberId, token } = cfg()
   const res = await fetch(`${GRAPH_URL}/${phoneNumberId}/${endpoint}`, {
     method: 'POST',

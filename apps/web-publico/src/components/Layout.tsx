@@ -82,6 +82,10 @@ export default function Layout() {
           <div>
             <img src="/logo-horizontal.svg" alt="Gutleber & Co." className="h-7 w-auto mb-3" />
             <p className="text-sm">Bienes Raíces — Posadas, Misiones.</p>
+            <p className="text-xs mt-3 text-blancoRoto/60 leading-relaxed">
+              Corredora responsable: Cintia Gutleber<br />
+              Corredora Pública Inmobiliaria · Mat. CCPIM N° 56
+            </p>
           </div>
           <div>
             <h3 className="text-blancoRoto font-semibold mb-2 text-sm uppercase tracking-wide">Navegación</h3>
@@ -115,7 +119,7 @@ export default function Layout() {
           </div>
         </div>
         <div className="border-t border-blancoRoto/10 text-center text-xs py-4">
-          © {new Date().getFullYear()} Gutleber & Co. Todos los derechos reservados.
+          © {new Date().getFullYear()} Gutleber & Co. · Mat. CCPIM N° 56 · Todos los derechos reservados.
         </div>
       </footer>
 

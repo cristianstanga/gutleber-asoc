@@ -129,8 +129,8 @@ function header(
   // Banda izquierda carbón con logo
   doc.rect(M, y, 198, 70).fill(CARBON)
   doc.image(LOGO_REDUCIDO_BLANCO, M + 10, y + 8, { width: 110 })
-  doc.fillColor(CREMA).fontSize(6).text('Av. Mitre 1.782 | Tel:', M + 10, y + 38)
-  doc.fillColor(CREMA).fontSize(6).text('(3300) Posadas | Misiones |  |', M + 10, y + 47)
+  doc.fillColor(CREMA).fontSize(6).text('Av. Mitre 1.782 | Tel: 376 471-6705', M + 10, y + 38)
+  doc.fillColor(CREMA).fontSize(6).text('(3300) Posadas | Misiones | Mat. CCPIM N° 56', M + 10, y + 47)
   doc.fillColor(ARENA).fontSize(6).text('Responsable Monotributo', M + 10, y + 57)
 
   // Badge "X DOCUMENTO NO VALIDO COMO FACTURA"

@@ -12,7 +12,8 @@
 import cron from 'node-cron'
 import { prisma, logger } from '../index'
 import { EstadoPago, TipoPago, Moneda } from '@prisma/client'
-import { sendText } from './whatsapp-meta'
+import { sendText, sendTemplate } from './whatsapp-meta'
+import { alertarOperadores } from './alertas-operador'
 import { enviarCatalogoWA } from './catalogo-wa'
 import { exec } from 'child_process'
 import { promisify } from 'util'
@@ -27,30 +28,45 @@ const pausaEntreEnvios = () =>
 
 // ─── Init ─────────────────────────────────────────────────────────────────────
 
+// Las tareas se programan en hora de Argentina (el contenedor corre en UTC)
+const TZ = { timezone: 'America/Argentina/Buenos_Aires' }
+
 export function initCron() {
+  // En la Mac de desarrollo no corren (evita generar pagos o mandar avisos con datos locales)
+  if (process.env.NODE_ENV !== 'production' && process.env.CRON_LOCAL !== 'true') {
+    logger.warn('⏸️  Tareas programadas desactivadas fuera de producción (CRON_LOCAL=true para activarlas)')
+    return
+  }
   // Día 1 — generar pagos del mes
   cron.schedule('0 8 1 * *', async () => {
     logger.info('⏰ Cron: generando pagos del mes...')
     await generarPagosMensuales()
-  })
+  }, TZ)
 
   // Día 2 — recordatorio al inquilino (vence el 10)
   cron.schedule('0 9 2 * *', async () => {
     logger.info('⏰ Cron: recordatorio de vencimiento a inquilinos...')
     await recordatorioInquilinoVencimiento()
-  })
+  }, TZ)
 
-  // Día 11 — marcar mora oficialmente (vencimiento es el 10)
+  // Día 10, 18 hs — estado de deuda a quien todavía no pagó (vence ese día)
+  cron.schedule('0 18 10 * *', async () => {
+    logger.info('⏰ Cron: estado de deuda a inquilinos...')
+    await enviarEstadoDeuda()
+  }, TZ)
+
+  // Día 11 — marcar mora (vencimiento es el 10) y avisar a los propietarios de impagos
   cron.schedule('0 9 11 * *', async () => {
-    logger.info('⏰ Cron: marcando mora...')
+    logger.info('⏰ Cron: marcando mora y avisando impagos a propietarios...')
     await marcarMora()
-  })
+    await avisarPropietarioMora()
+  }, TZ)
 
   // Lunes — revisar contratos por vencer
   cron.schedule('0 9 * * 1', async () => {
     logger.info('⏰ Cron: contratos por vencer...')
     await alertarContratosVencer()
-  })
+  }, TZ)
 
   // Lunes 09:30 — sincronizar catálogo WA (solo si hay número configurado)
   cron.schedule('30 9 * * 1', async () => {
@@ -62,13 +78,13 @@ export function initCron() {
     } catch (err) {
       logger.error({ err }, 'Error en cron catálogo WA')
     }
-  })
+  }, TZ)
 
   // Diario 03:00 — backup de base de datos
   cron.schedule('0 3 * * *', async () => {
     logger.info('⏰ Cron: backup de base de datos...')
     await hacerBackup()
-  })
+  }, TZ)
 
   logger.info('📅 Cron jobs iniciados (7 schedules)')
 }
@@ -150,15 +166,64 @@ async function recordatorioInquilinoVencimiento() {
   })
 
   for (const p of pagos) {
-    const monto = formatARS(p.monto)
-    const msg =
-      `Hola ${p.persona?.nombre}! 👋\n\n` +
-      `Le recordamos que el *10 de ${mesStr()}* vence el alquiler de:\n` +
-      `📍 *${p.propiedad?.direccion}*\n` +
-      `💰 *${monto}*\n\n` +
-      `Ante cualquier consulta, estamos a disposición.\n` +
-      `— *Gutleber & Co.* 🏢`
-    await enviarWA(p.persona?.whatsapp, msg, `inquilino ${p.persona?.nombre}`)
+    if (!p.persona?.whatsapp) { logger.warn(`⚠️  Sin WhatsApp para inquilino ${p.persona?.nombre} — recordatorio no enviado`); continue }
+    const vence = p.fechaVencimiento.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+    try {
+      await sendTemplate(p.persona.whatsapp, 'gutleber_recordatorio_vencimiento', [
+        p.persona.nombre, vence, p.propiedad?.direccion ?? 'su propiedad', formatARS(p.monto),
+      ])
+      logger.info(`📨 Recordatorio enviado a ${p.persona.nombre}`)
+    } catch (err) {
+      logger.error({ err }, `Error enviando recordatorio a ${p.persona.nombre}`)
+    }
+    await pausaEntreEnvios()
+  }
+}
+
+// ─── Estado de deuda (día 10, 18 hs): todo lo adeudado + mora ────────────────
+
+async function enviarEstadoDeuda() {
+  const hoy = new Date()
+  const impagos = await prisma.pago.findMany({
+    where: {
+      tipo: TipoPago.ALQUILER,
+      estado: { in: [EstadoPago.PENDIENTE, EstadoPago.MORA] },
+      fechaVencimiento: { lte: hoy },
+    },
+    include: { persona: true, propiedad: true },
+    orderBy: { fechaVencimiento: 'asc' },
+  })
+
+  // Un mensaje por inquilino y propiedad, con el total adeudado
+  const grupos = new Map<string, typeof impagos>()
+  for (const p of impagos) {
+    const clave = `${p.personaId}|${p.propiedadId}`
+    grupos.set(clave, [...(grupos.get(clave) ?? []), p])
+  }
+
+  for (const pagos of grupos.values()) {
+    const persona = pagos[0].persona
+    if (!persona?.whatsapp) { logger.warn(`⚠️  Sin WhatsApp para ${persona?.nombre} — estado de deuda no enviado`); continue }
+    let total = 0
+    let conMora = false
+    for (const p of pagos) {
+      // Mora: 1% por día desde el vencimiento (misma fórmula que el panel)
+      const dias = Math.floor((hoy.getTime() - p.fechaVencimiento.getTime()) / 86_400_000)
+      const mora = dias > 0 ? Math.round((p.monto * dias) / 100) : 0
+      if (mora > 0) conMora = true
+      total += p.monto + mora
+    }
+    const meses = [...new Set(pagos.map((p) => p.fechaVencimiento.toLocaleDateString('es-AR', { month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })))]
+    const periodo = (meses.length > 1 ? `${meses.slice(0, -1).join(', ')} y ${meses[meses.length - 1]}` : meses[0]) +
+      (conMora ? ' (incluye mora)' : '')
+    try {
+      await sendTemplate(persona.whatsapp, 'gutleber_estado_deuda', [
+        persona.nombre, formatARS(total), pagos[0].propiedad?.direccion ?? 'su propiedad', periodo,
+      ])
+      logger.info(`📨 Estado de deuda enviado a ${persona.nombre}: ${formatARS(total)}`)
+    } catch (err) {
+      logger.error({ err }, `Error enviando estado de deuda a ${persona.nombre}`)
+    }
     await pausaEntreEnvios()
   }
 }
@@ -170,10 +235,10 @@ async function avisarPropietarioMora() {
   const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
   const hoy10 = new Date(hoy.getFullYear(), hoy.getMonth(), 10)
 
-  // Pagos de este mes que vencieron el 10 y siguen PENDIENTE
+  // Pagos de este mes que vencieron el 10 y siguen impagos (ya marcados en MORA por marcarMora)
   const pagosImpagos = await prisma.pago.findMany({
     where: {
-      estado: EstadoPago.PENDIENTE,
+      estado: { in: [EstadoPago.PENDIENTE, EstadoPago.MORA] },
       tipo: TipoPago.ALQUILER,
       fechaVencimiento: { gte: inicioMes, lte: hoy10 },
     },
@@ -204,14 +269,15 @@ async function avisarPropietarioMora() {
     )?.persona
 
     if (propietario?.whatsapp) {
-      const monto = formatARS(p.monto)
-      const msg =
-        `Hola ${propietario.nombre}! 📋\n\n` +
-        `Le informamos que el alquiler de *${p.propiedad?.direccion}* ` +
-        `correspondiente a *${mesStr()}* (${monto}) aún figura como impago.\n\n` +
-        `Estamos gestionando el cobro con el inquilino. Le mantendremos informado.\n` +
-        `— *Gutleber & Co.* 🏢`
-      await enviarWA(propietario.whatsapp, msg, `propietario ${propietario.nombre}`)
+      const mes = p.fechaVencimiento.toLocaleDateString('es-AR', { month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+      try {
+        await sendTemplate(propietario.whatsapp, 'gutleber_impago_propietario', [
+          propietario.nombre, p.propiedad?.direccion ?? 'su propiedad', mes, formatARS(p.monto),
+        ])
+        logger.info(`📨 Aviso de impago enviado a propietario ${propietario.nombre}`)
+      } catch (err) {
+        logger.error({ err }, `Error avisando impago a ${propietario.nombre}`)
+      }
       await pausaEntreEnvios()
     }
   }
@@ -233,30 +299,7 @@ async function marcarMora() {
   if (result.count > 0) {
     logger.warn(`⚠️  ${result.count} pagos marcados en MORA`)
 
-    // Buscar los pagos que acaban de quedar en mora para notificar a inquilinos
-    const pagosEnMora = await prisma.pago.findMany({
-      where: {
-        estado: EstadoPago.MORA,
-        tipo: TipoPago.ALQUILER,
-        fechaVencimiento: {
-          gte: new Date(hoy.getFullYear(), hoy.getMonth(), 1),
-          lt: hoy,
-        },
-      },
-      include: { persona: true, propiedad: true },
-    })
-
-    for (const p of pagosEnMora) {
-      const monto = formatARS(p.monto)
-      const msg =
-        `⚠️ Hola ${p.persona?.nombre},\n\n` +
-        `El alquiler de *${p.propiedad?.direccion}* por *${monto}* ` +
-        `se encuentra en mora desde el ${p.fechaVencimiento.toLocaleDateString('es-AR')}.\n\n` +
-        `Le pedimos que regularice la situación a la brevedad.\n` +
-        `*Gutleber & Co.* — Tel: 376 4XXX-XXXX`
-      await enviarWA(p.persona?.whatsapp, msg, `inquilino en mora ${p.persona?.nombre}`)
-      await pausaEntreEnvios()
-    }
+    // El aviso al inquilino ya salió el día 10 (estado de deuda); acá solo cambia el estado en el panel
   }
 }
 
@@ -299,22 +342,9 @@ async function hacerBackup() {
       }
     }
 
-    // Notificar a operadores si está configurado
-    const operadores = (process.env.NOTIF_OPERADORES ?? '').split(',').map(n => n.trim()).filter(Boolean)
-    for (const num of operadores) {
-      try {
-        await sendText(num, `✅ *Backup automático completado*\n📁 gutleber_${fecha}.sql.gz (${tamaño} KB)\n🗄️ Retención: últimos ${RETENER_DIAS} días`)
-      } catch { /* no crítico */ }
-    }
   } catch (err) {
     logger.error({ err }, '❌ Error en backup de base de datos')
-    // Notificar error a operadores
-    const operadores = (process.env.NOTIF_OPERADORES ?? '').split(',').map(n => n.trim()).filter(Boolean)
-    for (const num of operadores) {
-      try {
-        await sendText(num, `❌ *Error en backup automático*\nRevisá los logs del servidor.`)
-      } catch { /* no crítico */ }
-    }
+    await alertarOperadores('falló el backup automático de la base de datos, revisar los registros del servidor').catch(() => {})
   }
 }
 
