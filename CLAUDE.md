@@ -32,7 +32,9 @@ Los mensajes de WhatsApp (agente IA, cron jobs de pagos/visitas/índices), los P
   - Meta usa el esquema nuevo de cuentas: la cuenta de mensajería `1748009346185242` tiene plantillas + webhook, y la `1942301297139341` es la que **cobra** (tiene la tarjeta). El token del system user tiene que tener asignadas **ambas** — un token guarda la lista de activos del momento en que se generó, así que si se asigna un activo nuevo hay que generar un token nuevo.
   - Para administrar Meta desde Claude Code está el MCP oficial `whatsapp-meta` (`https://mcp.facebook.com/whatsapp_business_tools`, agregado en scope local).
   - `hello_world` ya no se puede mandar desde este número (error 131058).
-  - ⚠️ Los avisos del cron (recordatorio día 2, mora), ajuste de índices y confirmación de visitas salen con `sendText` (texto libre) → Meta solo los entrega si el destinatario escribió en las últimas 24hs. Pendiente pasarlos a plantillas.
+  - Avisos automáticos con plantillas (2026-11-29): `gutleber_recordatorio_vencimiento` (primer día hábil del mes, 9 hs), `gutleber_vence_hoy` / `gutleber_estado_deuda` (día de vencimiento 8:30: el 10 o el lunes siguiente si cae fin de semana), `gutleber_impago_propietario` (siguiente día hábil), `gutleber_ajuste_alquiler` (al aplicar un ajuste por índice), `gutleber_alerta_interna` (a `NOTIF_OPERADORES`). Siguen en texto libre (solo llegan dentro de 24 hs): confirmación de visita y contratos por vencer.
+  - `WA_MODO_PRUEBA=<número>` desvía a ese número todo mensaje a personas cargadas; fuera de producción no se envía nada (salvo `WA_PERMITIR_LOCAL=true`) y las tareas programadas no corren (salvo `CRON_LOCAL=true`).
+  - Ajustes de alquiler: Cintia trabaja con **ajustes cuatrimestrales** (4 meses, default en contratos nuevos). Matrícula de Cintia: **CCPIM N° 56**.
 - Instagram: **@gutleberyco** (ID `17841425968072712`), vinculado a la Página de Facebook "Gutleber & Co."; token aparte en Dokploy (`INSTAGRAM_ACCESS_TOKEN`).
 
 ## Al tocar el frontend (apps/web, apps/web-publico)
