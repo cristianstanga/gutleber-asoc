@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { TrendingUp, RefreshCw, CheckCircle, AlertTriangle, Info, ChevronDown, ChevronUp } from 'lucide-react'
 import { api, formatARS, formatFecha } from '../lib/api'
@@ -60,6 +60,8 @@ export default function AjusteIndices() {
   const [pctOverride, setPctOverride] = useState<Record<Indice, string>>({ ICL: '', IPC: '', UVA: '' })
   const [toast, setToast] = useState('')
   const [aplicado, setAplicado] = useState<Indice | null>(null)
+  // Contratos elegidos para ajustar (por defecto: los que vencen en 30 días o ya vencieron)
+  const [elegidos, setElegidos] = useState<Set<string>>(new Set())
 
   const { data: resumen = [], isLoading: cargandoResumen } = useQuery<Resumen[]>({
     queryKey: ['indices-resumen'],
@@ -72,9 +74,17 @@ export default function AjusteIndices() {
     enabled: !!indiceAbierto,
   })
 
+  // Al cargar la vista previa, se tildan solo los contratos a los que les toca el ajuste
+  useEffect(() => {
+    if (!preview) return
+    setElegidos(new Set(preview.contratos
+      .filter((c) => c.vencido || (c.diasParaAjuste !== null && c.diasParaAjuste <= 30))
+      .map((c) => c.vinculoId)))
+  }, [preview])
+
   const aplicar = useMutation({
-    mutationFn: ({ indice, porcentaje }: { indice: Indice; porcentaje: number }) =>
-      api.post(`/indices/${indice}/ajustar`, { porcentaje }),
+    mutationFn: ({ indice, porcentaje, vinculoIds }: { indice: Indice; porcentaje: number; vinculoIds: string[] }) =>
+      api.post(`/indices/${indice}/ajustar`, { porcentaje, vinculoIds }),
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ['vinculos'] })
       qc.invalidateQueries({ queryKey: ['indices-resumen'] })
@@ -228,12 +238,17 @@ export default function AjusteIndices() {
                       {/* Tabla de contratos */}
                       <div className="mb-5">
                         <h3 className="text-sm font-semibold text-carbon mb-2">
-                          Contratos a actualizar ({preview.contratos.length})
+                          Contratos con {ind} ({preview.contratos.length}) · {elegidos.size} elegidos para ajustar
                         </h3>
+                        <p className="text-[11px] text-piedra mb-2">
+                          Vienen tildados solo los contratos a los que les toca el ajuste (vencido o en los próximos 30 días).
+                          A cada inquilino ajustado le llega un WhatsApp con el nuevo monto del próximo período.
+                        </p>
                         <div className="card overflow-hidden">
                           <table className="w-full text-sm">
                             <thead className="bg-crema border-b border-arena">
                               <tr>
+                                <th className="px-3 py-2.5 w-8"></th>
                                 <th className="text-left px-4 py-2.5 text-xs text-piedra uppercase tracking-wide">Inquilino</th>
                                 <th className="text-left px-4 py-2.5 text-xs text-piedra uppercase tracking-wide hidden md:table-cell">Propiedad</th>
                                 <th className="text-right px-4 py-2.5 text-xs text-piedra uppercase tracking-wide">Actual</th>
@@ -243,7 +258,19 @@ export default function AjusteIndices() {
                             </thead>
                             <tbody>
                               {preview.contratos.map((c) => (
-                                <tr key={c.vinculoId} className="border-b border-crema last:border-0">
+                                <tr key={c.vinculoId} className={`border-b border-crema last:border-0 ${elegidos.has(c.vinculoId) ? '' : 'opacity-50'}`}>
+                                  <td className="px-3 py-2.5">
+                                    <input
+                                      type="checkbox"
+                                      className="w-4 h-4 accent-carbon"
+                                      checked={elegidos.has(c.vinculoId)}
+                                      onChange={(e) => setElegidos((prev) => {
+                                        const n = new Set(prev)
+                                        if (e.target.checked) n.add(c.vinculoId); else n.delete(c.vinculoId)
+                                        return n
+                                      })}
+                                    />
+                                  </td>
                                   <td className="px-4 py-2.5 text-carbon font-semibold">
                                     {c.persona.nombre} {c.persona.apellido}
                                     {c.vencido && (
@@ -278,7 +305,7 @@ export default function AjusteIndices() {
                           <div>
                             <p className="font-semibold text-green-800">Ajuste aplicado correctamente</p>
                             <p className="text-sm text-green-700">
-                              Todos los contratos {ind} fueron actualizados al nuevo monto.
+                              Los contratos elegidos fueron actualizados al nuevo monto.
                             </p>
                           </div>
                         </div>
@@ -318,8 +345,9 @@ export default function AjusteIndices() {
                             onClick={() => {
                               const pct = getPorcentaje(ind)
                               if (!pct || pct <= 0) { mostrarToast('Ingresá un porcentaje válido'); return }
-                              if (!confirm(`¿Aplicar ajuste ${ind} de ${pct}% a ${preview.contratos.length} contratos?`)) return
-                              aplicar.mutate({ indice: ind, porcentaje: pct })
+                              if (elegidos.size === 0) { mostrarToast('Tildá al menos un contrato'); return }
+                              if (!confirm(`¿Aplicar ajuste ${ind} de ${pct}% a ${elegidos.size} contrato(s)? A cada inquilino le llega un WhatsApp con el nuevo monto.`)) return
+                              aplicar.mutate({ indice: ind, porcentaje: pct, vinculoIds: [...elegidos] })
                             }}
                             disabled={aplicar.isPending}
                             className="btn-primary flex items-center gap-2 whitespace-nowrap"

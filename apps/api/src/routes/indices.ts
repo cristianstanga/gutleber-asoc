@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { Indice } from '@prisma/client'
 import { calcularVariacion } from '../services/indices-api'
-import { sendText } from '../services/whatsapp-meta'
+import { sendTemplate } from '../services/whatsapp-meta'
 
 const formatARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
@@ -72,33 +72,41 @@ router.get('/:indice/preview', async (req, res) => {
 /**
  * POST /api/indices/:indice/ajustar
  *
- * Aplica el ajuste a todos los contratos del índice.
+ * Aplica el ajuste a los contratos elegidos del índice (vinculoIds).
  * Acepta porcentaje manual (override) o usa el calculado automáticamente.
  */
 router.post('/:indice/ajustar', async (req, res) => {
   const indice = req.params.indice.toUpperCase() as Indice
-  const { porcentaje, proximaActualizacion } = req.body as {
+  const { porcentaje, proximaActualizacion, vinculoIds } = req.body as {
     porcentaje: number
     proximaActualizacion?: string
+    vinculoIds?: string[]
   }
 
   if (!porcentaje || porcentaje <= 0) {
     return res.status(400).json({ error: 'Porcentaje debe ser mayor a 0' })
   }
+  // Solo se ajustan los contratos elegidos (los que vencen): nunca todos los del índice a ciegas
+  if (!Array.isArray(vinculoIds) || vinculoIds.length === 0) {
+    return res.status(400).json({ error: 'Elegí al menos un contrato para ajustar' })
+  }
 
-  const vinculos = await prisma.vinculo.findMany({ where: { activo: true, indice } })
+  const vinculos = await prisma.vinculo.findMany({ where: { activo: true, indice, id: { in: vinculoIds } } })
 
   const actualizados = await Promise.all(
     vinculos.map(async (v) => {
       const nuevoMonto = Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100))
 
-      // Calcular próxima actualización: si no se pasa, se suma la periodicidad desde hoy
+      // Próxima actualización: la fecha pactada de este ajuste + la periodicidad del contrato
+      // (no desde hoy: así no se corre el calendario si el ajuste se aplica unos días antes o después)
+      const meses = v.periodicidad || 4
+      const desde = v.proximaActualizacion ? new Date(v.proximaActualizacion) : new Date()
       let proxAct: Date
       if (proximaActualizacion) {
         proxAct = new Date(proximaActualizacion)
       } else {
-        proxAct = new Date()
-        proxAct.setMonth(proxAct.getMonth() + (v.periodicidad || 3))
+        proxAct = new Date(desde)
+        proxAct.setMonth(proxAct.getMonth() + meses)
       }
 
       const vinculo = await prisma.vinculo.update({
@@ -114,16 +122,15 @@ router.post('/:indice/ajustar', async (req, res) => {
       })
 
       if (vinculo.persona.whatsapp) {
-        const msg =
-          `Hola ${vinculo.persona.nombre}! 📈\n\n` +
-          `Tu alquiler en *${vinculo.propiedad.direccion}* se actualiza por índice ${indice}:\n` +
-          `Monto anterior: ${formatARS(v.alquilerActual || 0)}\n` +
-          `Nuevo monto: *${formatARS(nuevoMonto)}*\n` +
-          `Variación: +${porcentaje}%\n\n` +
-          `Este valor aplica a partir del próximo vencimiento.\n` +
-          `— *Gutleber & Co.*`
+        // "Por el próximo período de 4 meses (diciembre a marzo) su alquiler será de $X"
+        const mesNombre = (d: Date) => d.toLocaleDateString('es-AR', { month: 'long', timeZone: 'UTC' })
+        const fin = new Date(desde)
+        fin.setMonth(fin.getMonth() + meses - 1)
+        const periodo = `${meses} ${meses === 1 ? 'mes' : 'meses'} (${mesNombre(desde)} a ${mesNombre(fin)})`
         try {
-          await sendText(vinculo.persona.whatsapp, msg)
+          await sendTemplate(vinculo.persona.whatsapp, 'gutleber_ajuste_alquiler', [
+            vinculo.persona.nombre, vinculo.propiedad.direccion, indice, periodo, formatARS(nuevoMonto),
+          ])
         } catch (err) {
           logger.warn({ err, vinculoId: v.id }, '⚠️ No se pudo notificar ajuste de índice por WA')
         }

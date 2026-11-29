@@ -31,34 +31,64 @@ const pausaEntreEnvios = () =>
 // Las tareas se programan en hora de Argentina (el contenedor corre en UTC)
 const TZ = { timezone: 'America/Argentina/Buenos_Aires' }
 
+// ── Calendario ──────────────────────────────────────────────────────────────
+// Las fechas de vencimiento se guardan como "día calendario" (medianoche UTC).
+
+/** Fecha de hoy en Argentina como día calendario (medianoche UTC) */
+function hoyAR(): Date {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+    .format(new Date()).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+const mismoDia = (a: Date, b: Date) => a.getTime() === b.getTime()
+const sumarDias = (f: Date, n: number) => new Date(f.getTime() + n * 86_400_000)
+
+/** Primer día hábil (lunes a viernes) desde el día `dia` del mes de `ref` */
+export function diaHabilDesde(ref: Date, dia: number): Date {
+  let f = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), dia))
+  while (f.getUTCDay() === 0 || f.getUTCDay() === 6) f = sumarDias(f, 1)
+  return f
+}
+/** Vencimiento del alquiler del mes: el 10, o el lunes siguiente si cae sábado o domingo */
+const vencimientoDelMes = (ref: Date) => diaHabilDesde(ref, 10)
+const fechaLarga = (f: Date) => f.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+const nombreMes = (f: Date) => f.toLocaleDateString('es-AR', { month: 'long', timeZone: 'UTC' })
+
 export function initCron() {
   // En la Mac de desarrollo no corren (evita generar pagos o mandar avisos con datos locales)
   if (process.env.NODE_ENV !== 'production' && process.env.CRON_LOCAL !== 'true') {
     logger.warn('⏸️  Tareas programadas desactivadas fuera de producción (CRON_LOCAL=true para activarlas)')
     return
   }
-  // Día 1 — generar pagos del mes
+  // Día 1 — generar pagos del mes (vencimiento: el 10 o el lunes siguiente)
   cron.schedule('0 8 1 * *', async () => {
     logger.info('⏰ Cron: generando pagos del mes...')
     await generarPagosMensuales()
   }, TZ)
 
-  // Día 2 — recordatorio al inquilino (vence el 10)
-  cron.schedule('0 9 2 * *', async () => {
+  // Primer día hábil del mes, 9 hs — recordatorio de vencimiento a inquilinos
+  cron.schedule('0 9 * * 1-5', async () => {
+    if (!mismoDia(hoyAR(), diaHabilDesde(hoyAR(), 1))) return
     logger.info('⏰ Cron: recordatorio de vencimiento a inquilinos...')
     await recordatorioInquilinoVencimiento()
   }, TZ)
 
-  // Día 10, 18 hs — estado de deuda a quien todavía no pagó (vence ese día)
-  cron.schedule('0 18 10 * *', async () => {
-    logger.info('⏰ Cron: estado de deuda a inquilinos...')
-    await enviarEstadoDeuda()
+  // Día de vencimiento (10 o lunes siguiente), 8:30 hs — "hoy vence, desde mañana corre la mora"
+  cron.schedule('30 8 * * 1-5', async () => {
+    if (!mismoDia(hoyAR(), vencimientoDelMes(hoyAR()))) return
+    logger.info('⏰ Cron: aviso de vencimiento del día a quienes no pagaron...')
+    await avisoVenceHoy()
   }, TZ)
 
-  // Día 11 — marcar mora (vencimiento es el 10) y avisar a los propietarios de impagos
-  cron.schedule('0 9 11 * *', async () => {
-    logger.info('⏰ Cron: marcando mora y avisando impagos a propietarios...')
+  // Todos los días 00:05 — marcar en mora lo vencido e impago (desde el día siguiente al vencimiento)
+  cron.schedule('5 0 * * *', async () => {
     await marcarMora()
+  }, TZ)
+
+  // Primer día hábil después del vencimiento, 9 hs — avisar impagos a los propietarios
+  cron.schedule('0 9 * * 1-5', async () => {
+    if (!mismoDia(hoyAR(), diaHabilDesde(hoyAR(), vencimientoDelMes(hoyAR()).getUTCDate() + 1))) return
+    logger.info('⏰ Cron: avisando impagos a propietarios...')
     await avisarPropietarioMora()
   }, TZ)
 
@@ -129,7 +159,7 @@ async function generarPagosMensuales() {
     const yaExiste = await prisma.pago.findFirst({ where: { vinculoId: v.id, periodo } })
     if (yaExiste) continue
 
-    const venc = new Date(hoy.getFullYear(), hoy.getMonth(), 10)
+    const venc = vencimientoDelMes(hoyAR())
     await prisma.pago.create({
       data: {
         tipo: TipoPago.ALQUILER,
@@ -153,21 +183,20 @@ async function generarPagosMensuales() {
 // ─── Recordatorio al inquilino (vence en 3 días — día 2 del mes) ──────────────
 
 async function recordatorioInquilinoVencimiento() {
-  const hoy = new Date()
-  const finMes = new Date(hoy.getFullYear(), hoy.getMonth(), 10) // busca vencimientos hasta el 10
+  const venc = vencimientoDelMes(hoyAR())
 
   const pagos = await prisma.pago.findMany({
     where: {
       estado: EstadoPago.PENDIENTE,
       tipo: TipoPago.ALQUILER,
-      fechaVencimiento: { lte: finMes },
+      fechaVencimiento: { lte: venc },
     },
     include: { persona: true, propiedad: true },
   })
 
   for (const p of pagos) {
     if (!p.persona?.whatsapp) { logger.warn(`⚠️  Sin WhatsApp para inquilino ${p.persona?.nombre} — recordatorio no enviado`); continue }
-    const vence = p.fechaVencimiento.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+    const vence = fechaLarga(p.fechaVencimiento)
     try {
       await sendTemplate(p.persona.whatsapp, 'gutleber_recordatorio_vencimiento', [
         p.persona.nombre, vence, p.propiedad?.direccion ?? 'su propiedad', formatARS(p.monto),
@@ -180,10 +209,10 @@ async function recordatorioInquilinoVencimiento() {
   }
 }
 
-// ─── Estado de deuda (día 10, 18 hs): todo lo adeudado + mora ────────────────
+// ─── Día de vencimiento, 8:30: "hoy vence" (o estado de deuda si arrastra meses) ──
 
-async function enviarEstadoDeuda() {
-  const hoy = new Date()
+async function avisoVenceHoy() {
+  const hoy = hoyAR()
   const impagos = await prisma.pago.findMany({
     where: {
       tipo: TipoPago.ALQUILER,
@@ -208,19 +237,25 @@ async function enviarEstadoDeuda() {
     let conMora = false
     for (const p of pagos) {
       // Mora: 1% por día desde el vencimiento (misma fórmula que el panel)
-      const dias = Math.floor((hoy.getTime() - p.fechaVencimiento.getTime()) / 86_400_000)
+      const dias = Math.round((hoy.getTime() - p.fechaVencimiento.getTime()) / 86_400_000)
       const mora = dias > 0 ? Math.round((p.monto * dias) / 100) : 0
       if (mora > 0) conMora = true
       total += p.monto + mora
     }
-    const meses = [...new Set(pagos.map((p) => p.fechaVencimiento.toLocaleDateString('es-AR', { month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })))]
-    const periodo = (meses.length > 1 ? `${meses.slice(0, -1).join(', ')} y ${meses[meses.length - 1]}` : meses[0]) +
-      (conMora ? ' (incluye mora)' : '')
+    // Solo el mes actual → "hoy vence"; si arrastra meses anteriores → estado de deuda completo
+    const soloHoy = pagos.every((p) => mismoDia(p.fechaVencimiento, hoy))
+    if (!soloHoy && !pagos.some((p) => mismoDia(p.fechaVencimiento, hoy))) continue // sin vencimiento hoy: no se avisa hoy
+    const direccion = pagos[0].propiedad?.direccion ?? 'su propiedad'
     try {
-      await sendTemplate(persona.whatsapp, 'gutleber_estado_deuda', [
-        persona.nombre, formatARS(total), pagos[0].propiedad?.direccion ?? 'su propiedad', periodo,
-      ])
-      logger.info(`📨 Estado de deuda enviado a ${persona.nombre}: ${formatARS(total)}`)
+      if (soloHoy) {
+        await sendTemplate(persona.whatsapp, 'gutleber_vence_hoy', [persona.nombre, direccion, formatARS(total)])
+      } else {
+        const meses = [...new Set(pagos.map((p) => nombreMes(p.fechaVencimiento)))]
+        const periodo = (meses.length > 1 ? `${meses.slice(0, -1).join(', ')} y ${meses[meses.length - 1]}` : meses[0]) +
+          (conMora ? ' (incluye mora)' : '')
+        await sendTemplate(persona.whatsapp, 'gutleber_estado_deuda', [persona.nombre, formatARS(total), direccion, periodo])
+      }
+      logger.info(`📨 Aviso de vencimiento enviado a ${persona.nombre}: ${formatARS(total)}`)
     } catch (err) {
       logger.error({ err }, `Error enviando estado de deuda a ${persona.nombre}`)
     }
@@ -231,16 +266,14 @@ async function enviarEstadoDeuda() {
 // ─── Avisar al propietario que el inquilino no pagó (día 6) ───────────────────
 
 async function avisarPropietarioMora() {
-  const hoy = new Date()
-  const inicioMes = new Date(hoy.getFullYear(), hoy.getMonth(), 1)
-  const hoy10 = new Date(hoy.getFullYear(), hoy.getMonth(), 10)
+  const venc = vencimientoDelMes(hoyAR())
 
   // Pagos de este mes que vencieron el 10 y siguen impagos (ya marcados en MORA por marcarMora)
   const pagosImpagos = await prisma.pago.findMany({
     where: {
       estado: { in: [EstadoPago.PENDIENTE, EstadoPago.MORA] },
       tipo: TipoPago.ALQUILER,
-      fechaVencimiento: { gte: inicioMes, lte: hoy10 },
+      fechaVencimiento: venc,
     },
     include: {
       persona: true,       // inquilino
@@ -269,7 +302,7 @@ async function avisarPropietarioMora() {
     )?.persona
 
     if (propietario?.whatsapp) {
-      const mes = p.fechaVencimiento.toLocaleDateString('es-AR', { month: 'long', timeZone: 'America/Argentina/Buenos_Aires' })
+      const mes = nombreMes(p.fechaVencimiento)
       try {
         await sendTemplate(propietario.whatsapp, 'gutleber_impago_propietario', [
           propietario.nombre, p.propiedad?.direccion ?? 'su propiedad', mes, formatARS(p.monto),
@@ -286,7 +319,7 @@ async function avisarPropietarioMora() {
 // ─── Marcar mora (día 11 — venció el 10 y no pagaron) ────────────────────────
 
 async function marcarMora() {
-  const hoy = new Date()
+  const hoy = hoyAR()
   const result = await prisma.pago.updateMany({
     where: {
       estado: EstadoPago.PENDIENTE,

@@ -586,8 +586,9 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                       <select className={SELECT} value={form.periodicidadAjuste}
                         onChange={e => set('periodicidadAjuste', e.target.value === '' ? '' : Number(e.target.value))}>
                         <option value="">Sin definir</option>
-                        <option value="3">Cada 3 meses</option>
-                        <option value="6">Cada 6 meses</option>
+                        <option value="3">Cada 3 meses (trimestral)</option>
+                        <option value="4">Cada 4 meses (cuatrimestral)</option>
+                        <option value="6">Cada 6 meses (semestral)</option>
                         <option value="12">Anual</option>
                       </select>
                     </div>

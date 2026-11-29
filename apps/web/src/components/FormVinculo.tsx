@@ -46,7 +46,7 @@ export default function FormVinculo({ onClose }: Props) {
   const [duracionMeses, setDuracionMeses] = useState('24')
   const [alquilerInicial, setAlquilerInicial] = useState('')
   const [indice, setIndice] = useState('ICL')
-  const [periodicidad, setPeriodicidad] = useState('3')
+  const [periodicidad, setPeriodicidad] = useState('4') // Cintia trabaja con ajustes cuatrimestrales
   const [administrado, setAdministrado] = useState(false)
   const [honorariosPct, setHonorariosPct] = useState('8')
   const [notas, setNotas] = useState('')
@@ -297,8 +297,9 @@ export default function FormVinculo({ onClose }: Props) {
                 <div>
                   <label className="form-label">Periodicidad ajuste</label>
                   <select className="form-select bg-white" value={periodicidad} onChange={(e) => setPeriodicidad(e.target.value)}>
-                    <option value="3">Cada 3 meses</option>
-                    <option value="6">Cada 6 meses</option>
+                    <option value="3">Cada 3 meses (trimestral)</option>
+                    <option value="4">Cada 4 meses (cuatrimestral)</option>
+                    <option value="6">Cada 6 meses (semestral)</option>
                     <option value="12">Anual</option>
                   </select>
                 </div>
