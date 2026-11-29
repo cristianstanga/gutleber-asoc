@@ -157,8 +157,13 @@ export default function MisPropiedades() {
     const v = p.vinculos.find((v) => v.tipo === 'ALQUILER')
     return acc + (v?.alquilerActual ?? 0)
   }, 0)
-  // Solo muestra lo ya transferido por la inmobiliaria (post-liquidación)
-  const pagosLiquidados = propiedades.flatMap((p) => p.pagos.filter((pg) => pg.pagadoAlPropietario))
+  // Solo lo ya transferido por la inmobiliaria (post-liquidación) correspondiente al mes en curso
+  const hoy = new Date()
+  const esMesActual = (iso: string) => {
+    const d = new Date(iso)
+    return d.getUTCFullYear() === hoy.getFullYear() && d.getUTCMonth() === hoy.getMonth()
+  }
+  const pagosLiquidados = propiedades.flatMap((p) => p.pagos.filter((pg) => pg.pagadoAlPropietario && esMesActual(pg.fechaVencimiento)))
   const montoDisponible = pagosLiquidados.reduce((acc, p) => acc + (p.montoPropietario ?? p.monto), 0)
   const alquiladas = propiedades.filter((p) => p.vinculos.length > 0).length
 
@@ -170,7 +175,7 @@ export default function MisPropiedades() {
       </div>
 
       {/* KPIs */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div className="card p-4">
           <p className="text-xs text-piedra uppercase tracking-wide mb-1">Propiedades</p>
           <p className="font-display text-2xl text-carbon">{propiedades.length}</p>

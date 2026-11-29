@@ -614,7 +614,8 @@ export function generarResumenPropietarioPDF(d: DatosResumenPropietario): Promis
       y += 12
       doc.rect(M, y, W, 32).fill(CREMA)
       const pa = d.proximoAjuste
-      const fechaAjuste = pa.fecha instanceof Date ? formatFecha(pa.fecha) : new Date(pa.fecha).toLocaleDateString('es-AR')
+      // Fecha de ajuste = día calendario (medianoche UTC): se formatea en UTC para no correrse un día
+      const fechaAjuste = new Date(pa.fecha).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
       doc.fillColor(CARBON).font('Helvetica-Bold').fontSize(9)
          .text(`Fecha: ${fechaAjuste}  ·  En ${pa.diasRestantes} días`, M + 10, y + 8)
       if (pa.alquilerActual) {

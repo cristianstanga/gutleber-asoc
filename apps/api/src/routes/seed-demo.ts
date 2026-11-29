@@ -59,8 +59,8 @@ router.post('/', async (_req, res) => {
     // ─── Persona propietario ────────────────────────────────────────────────
     const propietarioPersona = await prisma.persona.create({
       data: {
-        nombre: 'Cristian',
-        apellido: 'Stanga',
+        nombre: 'Laura',
+        apellido: 'Benítez',
         dni: '20345678',
         whatsapp: '3764900001',
         email: EMAIL_DEMO,
@@ -73,7 +73,7 @@ router.post('/', async (_req, res) => {
     const hash = await bcrypt.hash('Demo2026!', 10)
     await prisma.usuario.create({
       data: {
-        nombre: 'Cristian Stanga',
+        nombre: 'Laura Benítez',
         email: EMAIL_DEMO,
         password: hash,
         rol: 'PROPIETARIO',
@@ -262,7 +262,7 @@ router.post('/', async (_req, res) => {
         email: EMAIL_DEMO,
         password: 'Demo2026!',
         rol: 'PROPIETARIO',
-        propietario: 'Cristian Stanga',
+        propietario: 'Laura Benítez',
         propiedades: propiedades.length,
       },
     })

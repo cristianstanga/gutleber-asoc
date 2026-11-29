@@ -123,11 +123,11 @@ router.get('/:id/analytics', async (req: AuthRequest, res) => {
     })(),
   }
 
-  // Flujo de caja mensual (últimos 6 meses + próximos 2)
+  // Flujo de caja mensual: últimos 8 meses hasta el actual (los meses futuros siempre daban $0)
   const hoy = new Date()
   const flujoCaja = Array.from({ length: 8 }, (_, i) => {
     const d = new Date(hoy)
-    d.setMonth(d.getMonth() - 5 + i)
+    d.setMonth(d.getMonth() - 7 + i)
     const mesKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     const label = d.toLocaleDateString('es-AR', { month: 'short', year: '2-digit' })
     const pagosMes = pagos.filter((p) => {
@@ -183,7 +183,7 @@ router.get('/:id/resumen-pdf', async (req: AuthRequest, res) => {
   const hoy = new Date()
   const flujoCaja = Array.from({ length: 8 }, (_, i) => {
     const d = new Date(hoy)
-    d.setMonth(d.getMonth() - 5 + i)
+    d.setMonth(d.getMonth() - 7 + i)
     const mesKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
     const label = d.toLocaleDateString('es-AR', { month: 'short', year: '2-digit' })
     const pagosMes = pagos.filter((p) => {

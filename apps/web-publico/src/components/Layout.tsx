@@ -7,13 +7,14 @@ import { EMPRESA } from '../lib/empresa'
 
 const NAV = [
   { to: '/propiedades', label: 'Propiedades' },
-  { to: '/servicios', label: 'Servicios' },
+  { to: '/propietarios', label: 'Propietarios' },
   { to: '/tasaciones', label: 'Tasaciones' },
+  { to: '/servicios', label: 'Servicios' },
   { to: '/nosotros', label: 'Nosotros' },
-  { to: '/preguntas-frecuentes', label: 'Preguntas' },
-  { to: '/blog', label: 'Blog' },
   { to: '/contacto', label: 'Contacto' },
 ]
+// El pie lleva además las secciones secundarias
+const NAV_PIE = [...NAV, { to: '/preguntas-frecuentes', label: 'Preguntas frecuentes' }, { to: '/blog', label: 'Blog' }]
 
 export default function Layout() {
   const [menuAbierto, setMenuAbierto] = useState(false)
@@ -93,7 +94,7 @@ export default function Layout() {
           <div>
             <h3 className="text-blancoRoto font-semibold mb-2 text-sm uppercase tracking-wide">Navegación</h3>
             <ul className="space-y-1.5 text-sm">
-              {NAV.map((item) => (
+              {NAV_PIE.map((item) => (
                 <li key={item.to}>
                   <Link to={item.to} className="hover:text-acero transition-colors">{item.label}</Link>
                 </li>
