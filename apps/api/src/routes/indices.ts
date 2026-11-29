@@ -1,8 +1,8 @@
 import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { Indice } from '@prisma/client'
-import { calcularVariacion } from '../services/indices-api'
-import { sendTemplate } from '../services/whatsapp-meta'
+import { calcularVariacion, calcularAjusteContrato } from '../services/indices-api'
+import { aplicarAjuste } from '../services/ajustes'
 
 const formatARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
@@ -38,6 +38,16 @@ router.get('/:indice/preview', async (req, res) => {
       ultimoAjuste.setMonth(ultimoAjuste.getMonth() - (v.periodicidad || 3))
 
       const resultado = await calcularVariacion(indice, ultimoAjuste)
+      // % propio del contrato según SUS fechas (inicio del período → fecha de ajuste)
+      let porcentajeSugerido: number | null = null
+      let detalleCalculo: string | null = null
+      try {
+        const c = await calcularAjusteContrato(indice, ultimoAjuste, proximaAct)
+        porcentajeSugerido = c.porcentaje
+        detalleCalculo = c.detalle + (c.aproximado ? ' (aproximado)' : '')
+      } catch (err) {
+        detalleCalculo = err instanceof Error ? err.message : 'Sin cálculo automático'
+      }
 
       const nuevoMonto = v.alquilerActual
         ? Math.round(v.alquilerActual * (1 + resultado.variacionPct / 100))
@@ -57,6 +67,8 @@ router.get('/:indice/preview', async (req, res) => {
         proximaActualizacion: v.proximaActualizacion?.toISOString().slice(0, 10),
         diasParaAjuste,
         vencido: diasParaAjuste !== null && diasParaAjuste < 0,
+        porcentajeSugerido,
+        detalleCalculo,
         resultado,
       }
     })
@@ -71,89 +83,72 @@ router.get('/:indice/preview', async (req, res) => {
 
 /**
  * POST /api/indices/:indice/ajustar
- *
- * Aplica el ajuste a los contratos elegidos del índice (vinculoIds).
- * Acepta porcentaje manual (override) o usa el calculado automáticamente.
+ * Body: { porcentajes: { [vinculoId]: number } } — un % por contrato (cada uno tiene sus fechas).
+ * Aplica el ajuste a esos contratos y avisa a cada inquilino.
  */
 router.post('/:indice/ajustar', async (req, res) => {
   const indice = req.params.indice.toUpperCase() as Indice
-  const { porcentaje, proximaActualizacion, vinculoIds } = req.body as {
-    porcentaje: number
-    proximaActualizacion?: string
-    vinculoIds?: string[]
-  }
+  const { porcentajes } = req.body as { porcentajes?: Record<string, number> }
+  const entradas = Object.entries(porcentajes ?? {}).filter(([, pct]) => typeof pct === 'number' && pct > 0 && pct < 500)
+  if (entradas.length === 0) return res.status(400).json({ error: 'Elegí al menos un contrato con un porcentaje válido' })
 
-  if (!porcentaje || porcentaje <= 0) {
-    return res.status(400).json({ error: 'Porcentaje debe ser mayor a 0' })
-  }
-  // Solo se ajustan los contratos elegidos (los que vencen): nunca todos los del índice a ciegas
-  if (!Array.isArray(vinculoIds) || vinculoIds.length === 0) {
-    return res.status(400).json({ error: 'Elegí al menos un contrato para ajustar' })
-  }
-
-  const vinculos = await prisma.vinculo.findMany({ where: { activo: true, indice, id: { in: vinculoIds } } })
-
-  const actualizados = await Promise.all(
-    vinculos.map(async (v) => {
-      const nuevoMonto = Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100))
-
-      // Próxima actualización: la fecha pactada de este ajuste + la periodicidad del contrato
-      // (no desde hoy: así no se corre el calendario si el ajuste se aplica unos días antes o después)
-      const meses = v.periodicidad || 4
-      const desde = v.proximaActualizacion ? new Date(v.proximaActualizacion) : new Date()
-      let proxAct: Date
-      if (proximaActualizacion) {
-        proxAct = new Date(proximaActualizacion)
-      } else {
-        proxAct = new Date(desde)
-        proxAct.setMonth(proxAct.getMonth() + meses)
-      }
-
-      const vinculo = await prisma.vinculo.update({
-        where: { id: v.id },
-        data: { alquilerActual: nuevoMonto, proximaActualizacion: proxAct },
-        include: { propiedad: true, persona: true },
+  const ids = entradas.map(([id]) => id)
+  const validos = await prisma.vinculo.findMany({ where: { id: { in: ids }, activo: true, indice }, select: { id: true, proximaActualizacion: true } })
+  const actualizados = []
+  for (const v of validos) {
+    const pct = porcentajes![v.id]
+    const r = await aplicarAjuste(v.id, pct)
+    // Si había una propuesta automática para esa fecha, queda resuelta
+    if (v.proximaActualizacion) {
+      await prisma.propuestaAjuste.updateMany({
+        where: { vinculoId: v.id, fechaAjuste: v.proximaActualizacion, estado: 'PENDIENTE' },
+        data: { estado: 'APLICADA', aplicadaAt: new Date(), porcentaje: pct, editadoManual: true },
       })
+    }
+    actualizados.push({ vinculoId: v.id, porcentaje: pct, ...r })
+  }
+  logger.info(`📈 Ajuste ${indice} aplicado a ${actualizados.length} contratos`)
+  res.json({ ok: true, actualizados })
+})
 
-      // Actualizar pagos pendientes futuros de este contrato
-      await prisma.pago.updateMany({
-        where: { vinculoId: v.id, estado: 'PENDIENTE', fechaVencimiento: { gt: new Date() } },
-        data: { monto: nuevoMonto },
-      })
+// ─── Propuestas automáticas (las genera el sistema 15 días antes de cada ajuste) ───
 
-      if (vinculo.persona.whatsapp) {
-        // "Por el próximo período de 4 meses (diciembre a marzo) su alquiler será de $X"
-        const mesNombre = (d: Date) => d.toLocaleDateString('es-AR', { month: 'long', timeZone: 'UTC' })
-        const fin = new Date(desde)
-        fin.setMonth(fin.getMonth() + meses - 1)
-        const periodo = `${meses} ${meses === 1 ? 'mes' : 'meses'} (${mesNombre(desde)} a ${mesNombre(fin)})`
-        try {
-          await sendTemplate(vinculo.persona.whatsapp, 'gutleber_ajuste_alquiler', [
-            vinculo.persona.nombre, vinculo.propiedad.direccion, indice, periodo, formatARS(nuevoMonto),
-          ])
-        } catch (err) {
-          logger.warn({ err, vinculoId: v.id }, '⚠️ No se pudo notificar ajuste de índice por WA')
-        }
-      }
-
-      return {
-        vinculoId: v.id,
-        persona: `${vinculo.persona.nombre} ${vinculo.persona.apellido}`,
-        propiedad: vinculo.propiedad.direccion,
-        montoAnterior: v.alquilerActual,
-        nuevoMonto,
-        proximaActualizacion: proxAct.toISOString().slice(0, 10),
-      }
-    })
-  )
-
-  res.json({
-    ok: true,
-    indice,
-    porcentaje,
-    actualizados: actualizados.length,
-    detalle: actualizados,
+router.get('/propuestas', async (_req, res) => {
+  const desde = new Date(Date.now() - 30 * 86_400_000)
+  const propuestas = await prisma.propuestaAjuste.findMany({
+    where: { OR: [{ estado: 'PENDIENTE' }, { aplicadaAt: { gte: desde } }] },
+    include: { vinculo: { include: { propiedad: { select: { direccion: true } }, persona: { select: { nombre: true, apellido: true } } } } },
+    orderBy: [{ estado: 'asc' }, { fechaAjuste: 'asc' }],
   })
+  res.json(propuestas)
+})
+
+// Cintia cambia el % (por ejemplo con el de FIRA)
+router.patch('/propuestas/:id', async (req, res) => {
+  const { porcentaje } = req.body as { porcentaje?: number }
+  if (typeof porcentaje !== 'number' || porcentaje <= 0 || porcentaje >= 500) return res.status(400).json({ error: 'Porcentaje inválido' })
+  const p = await prisma.propuestaAjuste.findUnique({ where: { id: req.params.id } })
+  if (!p || p.estado !== 'PENDIENTE') return res.status(404).json({ error: 'Propuesta no encontrada o ya resuelta' })
+  // Si no tenía fecha de aplicación (no se había podido calcular) y el ajuste todavía no pasó, se programa
+  const aplicarEl = p.aplicarEl ?? (p.fechaAjuste > new Date() ? new Date(p.fechaAjuste.getTime() - 10 * 86_400_000) : null)
+  const actualizada = await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { porcentaje, editadoManual: true, aplicarEl } })
+  res.json(actualizada)
+})
+
+router.post('/propuestas/:id/aplicar', async (req, res) => {
+  const p = await prisma.propuestaAjuste.findUnique({ where: { id: req.params.id } })
+  if (!p || p.estado !== 'PENDIENTE') return res.status(404).json({ error: 'Propuesta no encontrada o ya resuelta' })
+  if (p.porcentaje == null) return res.status(400).json({ error: 'Cargá el porcentaje antes de aplicar' })
+  const r = await aplicarAjuste(p.vinculoId, p.porcentaje)
+  await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'APLICADA', aplicadaAt: new Date() } })
+  res.json({ ok: true, ...r })
+})
+
+router.post('/propuestas/:id/anular', async (req, res) => {
+  const p = await prisma.propuestaAjuste.findUnique({ where: { id: req.params.id } })
+  if (!p || p.estado !== 'PENDIENTE') return res.status(404).json({ error: 'Propuesta no encontrada o ya resuelta' })
+  await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'ANULADA' } })
+  res.json({ ok: true })
 })
 
 /**

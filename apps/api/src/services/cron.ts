@@ -14,6 +14,7 @@ import { prisma, logger } from '../index'
 import { EstadoPago, TipoPago, Moneda } from '@prisma/client'
 import { sendText, sendTemplate } from './whatsapp-meta'
 import { alertarOperadores } from './alertas-operador'
+import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
 import { enviarCatalogoWA } from './catalogo-wa'
 import { exec } from 'child_process'
 import { promisify } from 'util'
@@ -90,6 +91,18 @@ export function initCron() {
     if (!mismoDia(hoyAR(), diaHabilDesde(hoyAR(), vencimientoDelMes(hoyAR()).getUTCDate() + 1))) return
     logger.info('⏰ Cron: avisando impagos a propietarios...')
     await avisarPropietarioMora()
+  }, TZ)
+
+  // Todos los días 10 hs — ajustes por índice: aplicar las propuestas que llegaron a su fecha y
+  // generar las nuevas (15 días antes de cada ajuste), avisando a Cintia
+  cron.schedule('0 10 * * *', async () => {
+    try {
+      const aplicadas = await aplicarPropuestasVencidas()
+      const creadas = await generarPropuestas()
+      if (aplicadas || creadas) logger.info(`⏰ Ajustes: ${aplicadas} aplicados, ${creadas} propuestas nuevas`)
+    } catch (err) {
+      logger.error({ err }, 'Error en cron de ajustes')
+    }
   }, TZ)
 
   // Lunes — revisar contratos por vencer

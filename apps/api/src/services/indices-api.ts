@@ -1,12 +1,11 @@
 /**
  * Consulta APIs públicas argentinas para obtener valores de índices.
  *
- * IPC  → datos.gob.ar (INDEC) — ACTIVO ✅
- * ICL  → BCRA API v2 deprecada. Sin API oficial disponible → fallback manual.
- * UVA  → BCRA API v2 deprecada. Sin API oficial disponible → fallback manual.
+ * IPC  → datos.gob.ar (INDEC), mensual — ACTIVO ✅
+ * ICL  → API BCRA v4.0 (Monetarias, variable 40), diario — ACTIVO ✅ (verificado 2026-11-29)
+ * UVA  → sin fuente automática → ingreso manual.
  *
- * Estado API BCRA (mayo 2026): /estadisticas/v2.0/datosvariable/* devuelve 410.
- * No existe endpoint v3 público. El ajuste ICL/UVA se ingresa manualmente.
+ * Las versiones v2 y v3 de la API del BCRA devuelven 410; la v4.0 es la vigente.
  */
 
 import axios from 'axios'
@@ -83,7 +82,87 @@ async function calcularIPC(fechaDesde: Date, fechaHasta: Date): Promise<Resultad
   }
 }
 
-// ─── ICL / UVA — API BCRA deprecada, entrada manual requerida ─────────────────
+// ─── ICL (BCRA API v4.0, variable 40, diaria) ─────────────────────────────────
+
+const BCRA_ICL = 'https://api.bcra.gob.ar/estadisticas/v4.0/Monetarias/40'
+const isoDia = (d: Date) => d.toISOString().slice(0, 10)
+
+/** Valor del ICL en una fecha (si ese día no tiene dato, el último anterior disponible). */
+export async function valorICL(fecha: Date): Promise<ValorIndice> {
+  const desde = new Date(fecha.getTime() - 10 * 86_400_000)
+  const { data } = await axios.get(BCRA_ICL, { params: { desde: isoDia(desde), hasta: isoDia(fecha) }, timeout: 15000 })
+  const detalle: Array<{ fecha: string; valor: number }> = data?.results?.[0]?.detalle ?? []
+  const objetivo = isoDia(fecha)
+  const candidato = detalle.filter((d) => d.fecha <= objetivo).sort((a, b) => b.fecha.localeCompare(a.fecha))[0]
+  if (!candidato) throw new Error(`El BCRA todavía no publicó el ICL del ${objetivo}`)
+  return { fecha: candidato.fecha, valor: candidato.valor }
+}
+
+async function calcularICL(desde: Date, hasta: Date): Promise<ResultadoIndice> {
+  try {
+    const [anterior, actual] = await Promise.all([valorICL(desde), valorICL(hasta)])
+    return { indice: 'ICL', valorAnterior: anterior, valorActual: actual, variacionPct: pct(anterior.valor, actual.valor), fuente: 'BCRA — API v4.0, ICL (variable 40)' }
+  } catch (err) {
+    logger.warn({ err }, 'BCRA error para ICL')
+    return {
+      indice: 'ICL',
+      valorAnterior: { fecha: isoDia(desde), valor: 0 },
+      valorActual: { fecha: isoDia(hasta), valor: 0 },
+      variacionPct: 0,
+      fuente: 'BCRA — API v4.0 (sin datos)',
+      error: err instanceof Error ? err.message : 'Error desconocido',
+      requiereManual: true,
+    }
+  }
+}
+
+// ─── Ajuste de un contrato según SUS fechas ───────────────────────────────────
+
+export interface CalculoAjuste {
+  porcentaje: number
+  detalle: string
+  aproximado: boolean
+}
+
+const mesAnio = (d: Date) => d.toLocaleDateString('es-AR', { month: 'short', year: 'numeric', timeZone: 'UTC' })
+const fmtValor = (v: number) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+
+/**
+ * Calcula el % de ajuste de un contrato para el período [inicioPeriodo, fechaAjuste].
+ *  - ICL: ICL(fecha de ajuste) / ICL(inicio del período)  — valores diarios del BCRA
+ *  - IPC: IPC(mes anterior al ajuste) / IPC(mes anterior al inicio) — si el último mes todavía
+ *         no está publicado se usa el último disponible y se marca como aproximado
+ * Se calibra contra la calculadora de FIRA (ARquiler) con ejemplos reales de Cintia.
+ */
+export async function calcularAjusteContrato(indice: string, inicioPeriodo: Date, fechaAjuste: Date): Promise<CalculoAjuste> {
+  if (indice === 'ICL') {
+    const [a, b] = await Promise.all([valorICL(inicioPeriodo), valorICL(fechaAjuste)])
+    return {
+      porcentaje: pct(a.valor, b.valor),
+      detalle: `ICL ${a.fecha.split('-').reverse().join('/')}: ${fmtValor(a.valor)} → ICL ${b.fecha.split('-').reverse().join('/')}: ${fmtValor(b.valor)}`,
+      aproximado: a.fecha !== isoDia(inicioPeriodo) || b.fecha !== isoDia(fechaAjuste),
+    }
+  }
+  if (indice === 'IPC') {
+    const mesBase = new Date(Date.UTC(inicioPeriodo.getUTCFullYear(), inicioPeriodo.getUTCMonth() - 1, 1))
+    const mesFin = new Date(Date.UTC(fechaAjuste.getUTCFullYear(), fechaAjuste.getUTCMonth() - 1, 1))
+    const { data } = await axios.get(DATOS_GOB, {
+      params: { ids: IPC_SERIES, start_date: isoDia(mesBase).slice(0, 7), end_date: isoDia(mesFin).slice(0, 7), sort: 'asc', limit: 50 },
+      timeout: 15000, maxRedirects: 5,
+    })
+    const serie: Array<[string, number]> = data?.data ?? []
+    if (serie.length < 2 || !serie[0][0].startsWith(isoDia(mesBase).slice(0, 7))) throw new Error('El INDEC todavía no tiene datos de IPC para ese período')
+    const ultimo = serie[serie.length - 1]
+    return {
+      porcentaje: pct(serie[0][1], ultimo[1]),
+      detalle: `IPC ${mesAnio(mesBase)}: ${fmtValor(serie[0][1])} → IPC ${mesAnio(new Date(ultimo[0]))}: ${fmtValor(ultimo[1])}`,
+      aproximado: !ultimo[0].startsWith(isoDia(mesFin).slice(0, 7)),
+    }
+  }
+  throw new Error(`No hay fuente automática para ${indice}: cargá el porcentaje a mano`)
+}
+
+// ─── UVA — sin fuente automática, entrada manual requerida ────────────────────
 
 function fallbackManual(indice: 'ICL' | 'UVA', desde: Date, hasta: Date): ResultadoIndice {
   const links: Record<string, string> = {
@@ -114,7 +193,7 @@ export async function calcularVariacion(
 ): Promise<ResultadoIndice> {
   switch (indice.toUpperCase()) {
     case 'IPC': return calcularIPC(desde, hasta)
-    case 'ICL': return fallbackManual('ICL', desde, hasta)
+    case 'ICL': return calcularICL(desde, hasta)
     case 'UVA': return fallbackManual('UVA', desde, hasta)
     default:
       return {

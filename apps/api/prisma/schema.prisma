@@ -213,6 +213,7 @@ model Vinculo {
   gastos               Gasto[]
   createdAt            DateTime    @default(now())
   updatedAt            DateTime    @updatedAt
+  propuestasAjuste     PropuestaAjuste[]
 }
 
 model Gasto {
@@ -381,4 +382,32 @@ model TurnoBloqueado {
   fecha     DateTime // UTC — corresponde a un slot exacto del día en AR
   motivo    String?
   createdAt DateTime @default(now())
+}
+
+// Propuesta de ajuste por índice generada automáticamente 15 días antes de la fecha de ajuste.
+// Cintia puede editar el porcentaje en el panel; si no hace nada, se aplica sola en `aplicarEl`.
+enum EstadoPropuestaAjuste {
+  PENDIENTE
+  APLICADA
+  ANULADA
+}
+
+model PropuestaAjuste {
+  id                  String                @id @default(cuid())
+  vinculoId           String
+  vinculo             Vinculo               @relation(fields: [vinculoId], references: [id], onDelete: Cascade)
+  fechaAjuste         DateTime              // fecha pactada del ajuste (proximaActualizacion del contrato)
+  indice              Indice
+  porcentajeCalculado Float?                // lo que calculó el sistema con el índice oficial (null si no pudo)
+  porcentaje          Float?                // lo que se va a aplicar (Cintia lo puede cambiar)
+  editadoManual       Boolean               @default(false)
+  montoActual         Float
+  detalle             String?               // valores del índice usados, para verificar
+  aplicarEl           DateTime?             // null = no se aplica sola (ajuste atrasado o sin cálculo)
+  estado              EstadoPropuestaAjuste @default(PENDIENTE)
+  aplicadaAt          DateTime?
+  createdAt           DateTime              @default(now())
+  updatedAt           DateTime              @updatedAt
+
+  @@unique([vinculoId, fechaAjuste])
 }

@@ -1,0 +1,152 @@
+/**
+ * Ajustes de alquiler automáticos por índice.
+ *
+ *  1. 15 días antes de la fecha de ajuste de cada contrato se calcula el nuevo monto con el índice
+ *     oficial (ICL del BCRA / IPC del INDEC) y se crea una PropuestaAjuste.
+ *  2. Se le avisa a Cintia (NOTIF_OPERADORES): si está bien no hace nada; si quiere cambiar el %
+ *     lo edita en el panel (Ajuste de índices).
+ *  3. 10 días antes de la fecha de ajuste, si nadie la anuló, se aplica sola: se actualiza el
+ *     contrato, los pagos desde esa fecha y se avisa al inquilino por WhatsApp.
+ *
+ *  Ajustes ATRASADOS (fecha ya pasada al generar la propuesta) o sin cálculo posible NUNCA se aplican
+ *  solos: quedan para que Cintia los revise.
+ */
+import { prisma, logger } from '../index'
+import { calcularAjusteContrato } from './indices-api'
+import { sendTemplate } from './whatsapp-meta'
+import { alertarOperadores } from './alertas-operador'
+
+const DIAS_PROPUESTA = 15
+const DIAS_APLICACION = 10
+
+const formatARS = (n: number) =>
+  new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
+const fmtPct = (n: number) => `${n >= 0 ? '+' : ''}${n.toLocaleString('es-AR', { maximumFractionDigits: 2 })} %`
+const fechaCorta = (d: Date) => d.toLocaleDateString('es-AR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+const nombreMes = (d: Date) => d.toLocaleDateString('es-AR', { month: 'long', timeZone: 'UTC' })
+
+function hoyAR(): Date {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
+    .format(new Date()).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+const sumarDias = (f: Date, n: number) => new Date(f.getTime() + n * 86_400_000)
+const sumarMeses = (f: Date, n: number) => {
+  const r = new Date(f)
+  r.setUTCMonth(r.getUTCMonth() + n)
+  return r
+}
+
+/** Aplica un ajuste a un contrato: monto nuevo, próxima fecha, pagos desde la fecha de ajuste y aviso al inquilino. */
+export async function aplicarAjuste(vinculoId: string, porcentaje: number): Promise<{ montoAnterior: number; nuevoMonto: number; proximaActualizacion: Date }> {
+  const v = await prisma.vinculo.findUniqueOrThrow({ where: { id: vinculoId }, include: { propiedad: true, persona: true } })
+  const meses = v.periodicidad || 4
+  const fechaAjuste = v.proximaActualizacion ?? hoyAR()
+  const montoAnterior = v.alquilerActual || 0
+  const nuevoMonto = Math.round(montoAnterior * (1 + porcentaje / 100))
+  const proximaActualizacion = sumarMeses(fechaAjuste, meses)
+
+  await prisma.vinculo.update({ where: { id: v.id }, data: { alquilerActual: nuevoMonto, proximaActualizacion } })
+  // Solo los pagos del nuevo período (no el del mes en curso si se aprueba antes de tiempo)
+  await prisma.pago.updateMany({
+    where: { vinculoId: v.id, estado: 'PENDIENTE', fechaVencimiento: { gte: fechaAjuste } },
+    data: { monto: nuevoMonto },
+  })
+
+  if (v.persona.whatsapp && v.indice) {
+    const mesInicio = fechaAjuste.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    try {
+      await sendTemplate(v.persona.whatsapp, 'gutleber_ajuste_alquiler_v2', [
+        v.persona.nombre, v.propiedad.direccion, v.indice, mesInicio, `${meses} meses`, formatARS(nuevoMonto),
+      ])
+    } catch (err) {
+      logger.warn({ err, vinculoId }, '⚠️ No se pudo avisar el ajuste al inquilino por WhatsApp')
+    }
+  }
+  logger.info(`📈 Ajuste aplicado: ${v.propiedad.direccion} ${formatARS(montoAnterior)} → ${formatARS(nuevoMonto)} (${fmtPct(porcentaje)})`)
+  return { montoAnterior, nuevoMonto, proximaActualizacion }
+}
+
+/** Crea las propuestas de los contratos que ajustan en los próximos 15 días (o atrasados) y avisa a Cintia. */
+export async function generarPropuestas(): Promise<number> {
+  const hoy = hoyAR()
+  const vinculos = await prisma.vinculo.findMany({
+    where: {
+      activo: true, tipo: 'ALQUILER', indice: { not: null },
+      proximaActualizacion: { not: null, lte: sumarDias(hoy, DIAS_PROPUESTA) },
+    },
+    include: { propiedad: true, persona: true },
+  })
+
+  let creadas = 0
+  for (const v of vinculos) {
+    const fechaAjuste = v.proximaActualizacion!
+    const existe = await prisma.propuestaAjuste.findUnique({ where: { vinculoId_fechaAjuste: { vinculoId: v.id, fechaAjuste } } })
+    if (existe) continue
+
+    const meses = v.periodicidad || 4
+    const inicioPeriodo = sumarMeses(fechaAjuste, -meses)
+    const atrasado = fechaAjuste < hoy
+    let porcentaje: number | null = null
+    let detalle: string | null = null
+    let aproximado = false
+    try {
+      const c = await calcularAjusteContrato(v.indice!, inicioPeriodo, fechaAjuste)
+      porcentaje = c.porcentaje
+      detalle = c.detalle
+      aproximado = c.aproximado
+    } catch (err) {
+      detalle = err instanceof Error ? err.message : 'No se pudo calcular'
+    }
+
+    const aplicarEl = atrasado || porcentaje === null ? null : sumarDias(fechaAjuste, -DIAS_APLICACION)
+    await prisma.propuestaAjuste.create({
+      data: {
+        vinculoId: v.id, fechaAjuste, indice: v.indice!, porcentajeCalculado: porcentaje, porcentaje,
+        montoActual: v.alquilerActual || 0, detalle: aproximado ? `${detalle} (aproximado)` : detalle, aplicarEl,
+      },
+    })
+    creadas++
+
+    const quien = `${v.propiedad.direccion} (${v.persona.nombre} ${v.persona.apellido ?? ''})`.replace(/\s+\)/, ')')
+    if (porcentaje === null) {
+      await alertarOperadores(`no se pudo calcular el ajuste de ${quien} del ${fechaCorta(fechaAjuste)} por ${v.indice}: ${detalle}. Cargá el porcentaje en Ajuste de índices`)
+    } else if (atrasado) {
+      await alertarOperadores(`el ajuste de ${quien} figuraba para el ${fechaCorta(fechaAjuste)} y está atrasado. Sugerido ${fmtPct(porcentaje)} por ${v.indice}, de ${formatARS(v.alquilerActual || 0)} a ${formatARS(Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100)))}. No se aplica solo: revisalo en Ajuste de índices`)
+    } else {
+      const nuevo = Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100))
+      await alertarOperadores(
+        `propuesta de ajuste automático para ${quien}. Ajusta el ${fechaCorta(fechaAjuste)} por ${v.indice} (${detalle}${aproximado ? ', aproximado' : ''}) ${fmtPct(porcentaje)}: pasa de ${formatARS(v.alquilerActual || 0)} a ${formatARS(nuevo)} por ${meses} meses (${nombreMes(fechaAjuste)} a ${nombreMes(sumarMeses(fechaAjuste, meses - 1))}). ` +
+        `Si está bien no tenés que hacer nada: se aplica solo el ${fechaCorta(aplicarEl!)} y se avisa al inquilino. Para verificarlo o cambiar el porcentaje entrá antes a Ajuste de índices`,
+      )
+    }
+  }
+  if (creadas) logger.info(`📊 ${creadas} propuestas de ajuste creadas`)
+  return creadas
+}
+
+/** Aplica las propuestas cuya fecha de aplicación llegó (si nadie las anuló). */
+export async function aplicarPropuestasVencidas(): Promise<number> {
+  const hoy = hoyAR()
+  const propuestas = await prisma.propuestaAjuste.findMany({
+    where: { estado: 'PENDIENTE', aplicarEl: { not: null, lte: hoy }, porcentaje: { not: null } },
+    include: { vinculo: { include: { propiedad: true } } },
+  })
+  let aplicadas = 0
+  for (const p of propuestas) {
+    // Si el contrato ya avanzó de fecha (alguien lo ajustó a mano), la propuesta quedó vieja
+    if (!p.vinculo.proximaActualizacion || p.vinculo.proximaActualizacion.getTime() !== p.fechaAjuste.getTime()) {
+      await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'ANULADA' } })
+      continue
+    }
+    try {
+      const r = await aplicarAjuste(p.vinculoId, p.porcentaje!)
+      await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'APLICADA', aplicadaAt: new Date() } })
+      aplicadas++
+      await alertarOperadores(`se aplicó el ajuste de ${p.vinculo.propiedad.direccion}: ${fmtPct(p.porcentaje!)}, de ${formatARS(r.montoAnterior)} a ${formatARS(r.nuevoMonto)}. Ya se le avisó al inquilino`)
+    } catch (err) {
+      logger.error({ err, propuesta: p.id }, '❌ Error aplicando propuesta de ajuste')
+    }
+  }
+  return aplicadas
+}

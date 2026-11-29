@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { TrendingUp, RefreshCw, CheckCircle, AlertTriangle, Info, ChevronDown, ChevronUp } from 'lucide-react'
 import { api, formatARS, formatFecha } from '../lib/api'
+import PropuestasAjuste from '../components/PropuestasAjuste'
 
 type Indice = 'ICL' | 'IPC' | 'UVA'
 
@@ -15,6 +16,8 @@ interface ContratoPreview {
   proximaActualizacion: string
   diasParaAjuste: number | null
   vencido: boolean
+  porcentajeSugerido: number | null
+  detalleCalculo: string | null
   resultado: {
     valorAnterior: { fecha: string; valor: number }
     valorActual: { fecha: string; valor: number }
@@ -38,7 +41,7 @@ const INDICE_INFO: Record<Indice, { label: string; desc: string; color: string; 
     label: 'ICL',
     desc: 'Índice para Contratos de Locación',
     color: 'border-l-piedra',
-    fuente: 'BCRA — api.bcra.gob.ar',
+    fuente: 'BCRA — API v4.0 (diario)',
   },
   IPC: {
     label: 'IPC',
@@ -62,6 +65,8 @@ export default function AjusteIndices() {
   const [aplicado, setAplicado] = useState<Indice | null>(null)
   // Contratos elegidos para ajustar (por defecto: los que vencen en 30 días o ya vencieron)
   const [elegidos, setElegidos] = useState<Set<string>>(new Set())
+  // % por contrato (cada contrato tiene sus propias fechas y por lo tanto su propio %)
+  const [pctContrato, setPctContrato] = useState<Record<string, string>>({})
 
   const { data: resumen = [], isLoading: cargandoResumen } = useQuery<Resumen[]>({
     queryKey: ['indices-resumen'],
@@ -80,16 +85,18 @@ export default function AjusteIndices() {
     setElegidos(new Set(preview.contratos
       .filter((c) => c.vencido || (c.diasParaAjuste !== null && c.diasParaAjuste <= 30))
       .map((c) => c.vinculoId)))
+    setPctContrato(Object.fromEntries(preview.contratos.map((c) => [c.vinculoId, c.porcentajeSugerido != null ? String(c.porcentajeSugerido) : ''])))
   }, [preview])
 
   const aplicar = useMutation({
-    mutationFn: ({ indice, porcentaje, vinculoIds }: { indice: Indice; porcentaje: number; vinculoIds: string[] }) =>
-      api.post(`/indices/${indice}/ajustar`, { porcentaje, vinculoIds }),
+    mutationFn: ({ indice, porcentajes }: { indice: Indice; porcentajes: Record<string, number> }) =>
+      api.post(`/indices/${indice}/ajustar`, { porcentajes }),
     onSuccess: (_, vars) => {
       qc.invalidateQueries({ queryKey: ['vinculos'] })
       qc.invalidateQueries({ queryKey: ['indices-resumen'] })
       qc.invalidateQueries({ queryKey: ['indices-preview'] })
       qc.invalidateQueries({ queryKey: ['dashboard'] })
+      qc.invalidateQueries({ queryKey: ['propuestas-ajuste'] })
       setAplicado(vars.indice)
       mostrarToast(`✅ Ajuste ${vars.indice} aplicado correctamente`)
       setPctOverride((p) => ({ ...p, [vars.indice]: '' }))
@@ -106,6 +113,8 @@ export default function AjusteIndices() {
     setIndiceAbierto((prev) => (prev === ind ? null : ind))
     setAplicado(null)
   }
+
+  const pctDe = (vinculoId: string) => Number((pctContrato[vinculoId] ?? '').replace(',', '.'))
 
   function getPorcentaje(ind: Indice): number {
     const override = pctOverride[ind]
@@ -133,10 +142,12 @@ export default function AjusteIndices() {
         <Info size={16} className="text-piedra mt-0.5 shrink-0" />
         <p className="text-xs text-carbon">
           <span className="font-semibold">Marco legal:</span> Ley 27.737 / DNU 70/2023 — Los contratos de alquiler
-          se actualizan según el índice pactado (ICL, IPC o UVA) cada 3, 6 o 12 meses.
+          se actualizan según el índice pactado (ICL, IPC o UVA) cada 3, 4, 6 o 12 meses.
           El sistema consulta el valor publicado por BCRA e INDEC para el período exacto de cada contrato.
         </p>
       </div>
+
+      <PropuestasAjuste onToast={mostrarToast} />
 
       {cargandoResumen && <p className="text-piedra text-sm animate-pulse">Cargando...</p>}
 
@@ -252,6 +263,7 @@ export default function AjusteIndices() {
                                 <th className="text-left px-4 py-2.5 text-xs text-piedra uppercase tracking-wide">Inquilino</th>
                                 <th className="text-left px-4 py-2.5 text-xs text-piedra uppercase tracking-wide hidden md:table-cell">Propiedad</th>
                                 <th className="text-right px-4 py-2.5 text-xs text-piedra uppercase tracking-wide">Actual</th>
+                                <th className="text-right px-4 py-2.5 text-xs text-piedra uppercase tracking-wide">% a aplicar</th>
                                 <th className="text-right px-4 py-2.5 text-xs text-piedra uppercase tracking-wide">Nuevo monto</th>
                                 <th className="text-left px-4 py-2.5 text-xs text-piedra uppercase tracking-wide hidden lg:table-cell">Próx. ajuste</th>
                               </tr>
@@ -283,10 +295,23 @@ export default function AjusteIndices() {
                                   <td className="px-4 py-2.5 text-right text-arena">
                                     {c.alquilerActual ? formatARS(c.alquilerActual) : '—'}
                                   </td>
+                                  <td className="px-4 py-2.5 text-right">
+                                    <div className="flex items-center justify-end gap-1">
+                                      <input
+                                        type="text" inputMode="decimal"
+                                        className="form-input bg-white w-20 text-right py-1"
+                                        value={pctContrato[c.vinculoId] ?? ''}
+                                        placeholder="—"
+                                        onChange={(e) => setPctContrato((p) => ({ ...p, [c.vinculoId]: e.target.value }))}
+                                      />
+                                      <span className="text-xs">%</span>
+                                    </div>
+                                    {c.detalleCalculo && <p className="text-[10px] text-piedra mt-0.5 max-w-48 ml-auto">{c.detalleCalculo}</p>}
+                                  </td>
                                   <td className="px-4 py-2.5 text-right font-bold text-green-700">
-                                    {c.nuevoMonto ? formatARS(
-                                      Math.round((c.alquilerActual || 0) * (1 + getPorcentaje(ind) / 100))
-                                    ) : '—'}
+                                    {pctDe(c.vinculoId) > 0 && c.alquilerActual
+                                      ? formatARS(Math.round(c.alquilerActual * (1 + pctDe(c.vinculoId) / 100)))
+                                      : '—'}
                                   </td>
                                   <td className="px-4 py-2.5 text-xs text-arena hidden lg:table-cell">
                                     {c.proximaActualizacion ? formatFecha(c.proximaActualizacion) : '—'}
@@ -313,7 +338,7 @@ export default function AjusteIndices() {
                         <div className="flex items-end gap-4 p-4 bg-crema rounded-lg">
                           <div className="flex-1">
                             <label className="form-label">
-                              Porcentaje a aplicar
+                              Porcentaje para los tildados sin % propio (opcional)
                               {!pctOverride[ind] && preview.pctOficial > 0 && (
                                 <span className="text-arena font-normal ml-1">(precargado desde {ind})</span>
                               )}
@@ -343,11 +368,16 @@ export default function AjusteIndices() {
                           </div>
                           <button
                             onClick={() => {
-                              const pct = getPorcentaje(ind)
-                              if (!pct || pct <= 0) { mostrarToast('Ingresá un porcentaje válido'); return }
+                              const pct = getPorcentaje(ind) // solo se usa para contratos sin % propio
                               if (elegidos.size === 0) { mostrarToast('Tildá al menos un contrato'); return }
-                              if (!confirm(`¿Aplicar ajuste ${ind} de ${pct}% a ${elegidos.size} contrato(s)? A cada inquilino le llega un WhatsApp con el nuevo monto.`)) return
-                              aplicar.mutate({ indice: ind, porcentaje: pct, vinculoIds: [...elegidos] })
+                              const porcentajes: Record<string, number> = {}
+                              for (const id of elegidos) {
+                                const v = pctDe(id) > 0 ? pctDe(id) : pct
+                                if (!v || v <= 0) { mostrarToast('Hay contratos tildados sin porcentaje'); return }
+                                porcentajes[id] = v
+                              }
+                              if (!confirm(`¿Aplicar el ajuste ${ind} a ${elegidos.size} contrato(s), cada uno con su porcentaje? A cada inquilino le llega un WhatsApp con el nuevo monto.`)) return
+                              aplicar.mutate({ indice: ind, porcentajes })
                             }}
                             disabled={aplicar.isPending}
                             className="btn-primary flex items-center gap-2 whitespace-nowrap"
