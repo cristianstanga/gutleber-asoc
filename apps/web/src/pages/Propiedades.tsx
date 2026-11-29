@@ -672,8 +672,8 @@ export default function Propiedades() {
               <h3 className="font-semibold text-carbon text-sm mb-1">Sitio web público</h3>
               <p className="text-xs text-piedra mb-2">
                 {prop.publicadaWeb === false
-                  ? 'Esta propiedad está oculta — no aparece en gutleberyasociados.com aunque esté en alquiler/venta.'
-                  : 'Visible en gutleberyasociados.com (si está en alquiler/venta y disponible).'}
+                  ? 'Esta propiedad está oculta — no aparece en gutleberyco.com aunque esté en alquiler/venta.'
+                  : 'Visible en gutleberyco.com (si está en alquiler/venta y disponible).'}
               </p>
               <button
                 onClick={() => togglePublicadaWeb.mutate({ id: prop.id, publicadaWeb: prop.publicadaWeb === false })}

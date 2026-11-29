@@ -157,7 +157,7 @@ export default function ConfigAgente() {
           <Globe size={20} className="text-piedra" /> Contenido del sitio público
         </h2>
         <p className="text-piedra text-sm mt-1">
-          Textos que se muestran en las páginas Nosotros y Servicios de gutleberyasociados.com.
+          Textos que se muestran en las páginas Nosotros y Servicios de gutleberyco.com.
         </p>
       </div>
 
@@ -169,7 +169,7 @@ export default function ConfigAgente() {
             className="form-input text-sm"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="contacto@gutleberyasociados.com"
+            placeholder="contacto@gutleberyco.com"
           />
         </div>
 

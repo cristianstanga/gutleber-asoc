@@ -258,7 +258,7 @@ router.post('/', async (_req, res) => {
       ok: true,
       mensaje: '✅ Datos demo creados correctamente.',
       acceso: {
-        url: 'https://app.gutleberyasociados.com',
+        url: 'https://app.gutleberyco.com',
         email: EMAIL_DEMO,
         password: 'Demo2026!',
         rol: 'PROPIETARIO',

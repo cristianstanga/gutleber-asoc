@@ -97,7 +97,7 @@ export function generarContratoPDF(datos: DatosContrato): Promise<Buffer> {
     doc.image(LOGO_PRINCIPAL_BLANCO, 60, 14, { width: 170 })
 
     doc.fillColor(ARENA).fontSize(8).font('Helvetica')
-       .text('Posadas, Misiones  |  gutleberyasociados.com', 0, 44, { align: 'right', width: doc.page.width - 60 })
+       .text('Posadas, Misiones  |  gutleberyco.com', 0, 44, { align: 'right', width: doc.page.width - 60 })
 
     doc.y = 100
 
@@ -275,7 +275,7 @@ export function generarContratoPDF(datos: DatosContrato): Promise<Buffer> {
     const footerY = doc.page.height - 40
     doc.rect(0, footerY - 8, doc.page.width, 48).fill('#F5F0EA')
     doc.fillColor(PIEDRA).fontSize(7).font('Helvetica')
-       .text('Gutleber & Co. — Posadas, Misiones, Argentina — gutleberyasociados.com', 60, footerY)
+       .text('Gutleber & Co. — Posadas, Misiones, Argentina — gutleberyco.com', 60, footerY)
        .text(`Generado el ${formatFecha(new Date())}`, 0, footerY, { align: 'right', width: doc.page.width - 60 })
 
     doc.end()

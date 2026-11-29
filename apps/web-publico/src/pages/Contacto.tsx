@@ -35,14 +35,14 @@ export default function Contacto() {
         )}
 
         <a
-          href={`https://instagram.com/${config?.instagram_usuario || 'gutleberasociados'}`}
+          href={`https://instagram.com/${config?.instagram_usuario || 'gutleberyco'}`}
           target="_blank" rel="noopener noreferrer"
           className="flex items-center gap-3 p-5 hover:bg-crema/40 transition-colors"
         >
           <Instagram className="text-acero" size={22} />
           <div>
             <p className="font-semibold text-petroleo">Instagram</p>
-            <p className="text-sm text-petroleo/60">@{config?.instagram_usuario || 'gutleberasociados'}</p>
+            <p className="text-sm text-petroleo/60">@{config?.instagram_usuario || 'gutleberyco'}</p>
           </div>
         </a>
 

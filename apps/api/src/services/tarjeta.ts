@@ -18,7 +18,7 @@
  *   │  $450.000/mes   USD 95.000             │  precios (ambos si aplica)
  *   │  120 m²  ·  3 dorm.  ·  2 baños       │  atributos
  *   │  ──────────────────────────────────    │  línea gris medio
- *   │  @gutleberasociados · Posadas          │  footer
+ *   │  @gutleberyco · Posadas          │  footer
  *   └────────────────────────────────────────┘
  */
 
@@ -335,7 +335,7 @@ export async function generarTarjeta(datos: DatosTarjeta): Promise<Buffer> {
   ctx.textBaseline = 'top'
   ctx.textAlign    = 'left'
   ctx.globalAlpha  = 0.80
-  ctx.fillText('@gutleberasociados  ·  gutleberyasociados.com', PX + P, cy)
+  ctx.fillText('@gutleberyco  ·  gutleberyco.com', PX + P, cy)
   ctx.globalAlpha  = 1
 
   // ── Render ────────────────────────────────────────────────────────────────────

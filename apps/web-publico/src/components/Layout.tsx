@@ -104,11 +104,11 @@ export default function Layout() {
               {config?.contacto_email && <li>{config.contacto_email}</li>}
               <li>
                 <a
-                  href={`https://instagram.com/${config?.instagram_usuario || 'gutleberasociados'}`}
+                  href={`https://instagram.com/${config?.instagram_usuario || 'gutleberyco'}`}
                   target="_blank" rel="noopener noreferrer"
                   className="hover:text-acero transition-colors flex items-center gap-1.5"
                 >
-                  <Instagram size={14} /> @{config?.instagram_usuario || 'gutleberasociados'}
+                  <Instagram size={14} /> @{config?.instagram_usuario || 'gutleberyco'}
                 </a>
               </li>
             </ul>

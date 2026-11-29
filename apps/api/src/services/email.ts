@@ -14,7 +14,7 @@ function createTransport() {
 }
 
 export async function sendPasswordResetEmail(email: string, token: string) {
-  const baseUrl = process.env.APP_URL || 'https://app.gutleberyasociados.com'
+  const baseUrl = process.env.APP_URL || 'https://app.gutleberyco.com'
   const resetUrl = `${baseUrl}/reset-password?token=${token}`
   const from = process.env.SMTP_FROM || 'sistema@gutleberyasociados.com'
 

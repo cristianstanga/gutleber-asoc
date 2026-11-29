@@ -324,7 +324,7 @@ async function cierre(): Promise<Buffer> {
   ctx.fillStyle = ACENTO_REDES; ctx.font = '64px IGPopBold'
   ctx.fillText(WHATSAPP_COMERCIAL, W / 2, y + alto + 265)
   ctx.fillStyle = GRIS; ctx.font = '30px IGPopReg'
-  ctx.fillText('@gutleberyco', W / 2, y + alto + 330)
+  ctx.fillText('gutleberyco.com  ·  @gutleberyco', W / 2, y + alto + 330)
   ctx.font = '26px IGPopReg'
   ctx.fillText('Posadas, Misiones', W / 2, H - 90)
   return c.encode('jpeg', 90)
