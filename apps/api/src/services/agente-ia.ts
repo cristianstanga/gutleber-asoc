@@ -2,7 +2,6 @@ import Anthropic from '@anthropic-ai/sdk'
 import { prisma, logger } from '../index'
 import { sendText, sendImageUrl } from './whatsapp-meta'
 import { EtapaConversacion } from '@prisma/client'
-import { turnosDisponibles, proximosDiasHabiles, labelDia } from './disponibilidad'
 import { alertarVisita, alertarRedFlag } from './alertas-operador'
 import { crearEventoVisita, cancelarEventoVisita } from './google-calendar'
 import { CLAVES_CONFIG } from '../routes/config'
@@ -94,31 +93,61 @@ const TOOLS: Anthropic.Tool[] = [
   },
   {
     name: 'reprogramar_visita',
-    description: 'Reprograma una visita existente a un nuevo slot. Usala cuando el interesado ya tiene una visita registrada y pide cambiarla a otro horario.',
+    description: 'Cambia el día y/o la franja de una visita ya pedida. Usala cuando el interesado ya tiene una visita registrada y quiere cambiarla.',
     input_schema: {
       type: 'object',
       properties: {
-        diaHorario: { type: 'string', description: 'Descripción del nuevo turno, ej: "viernes 10/7 a las 9:00"' },
-        slotISO: { type: 'string', description: 'ISO 8601 del nuevo slot exacto' },
+        dia: { type: 'string', description: 'Nuevo día en formato YYYY-MM-DD, tomado de la lista DÍAS PARA VISITAS' },
+        franja: { type: 'string', enum: ['mañana', 'tarde'], description: 'Franja preferida' },
       },
-      required: ['diaHorario', 'slotISO'],
+      required: ['dia', 'franja'],
     },
   },
   {
     name: 'registrar_visita',
-    description: 'Registra un pedido de visita a una propiedad. Usala cuando el interesado eligió un slot del listado de disponibilidad y dio su nombre.',
+    description: 'Registra un pedido de visita: día (lunes a viernes) y franja (mañana o tarde). La hora exacta la confirma Cintia después. Usala cuando tengas la propiedad, el día, la franja y el nombre.',
     input_schema: {
       type: 'object',
       properties: {
         direccion: { type: 'string', description: 'Dirección de la propiedad a visitar' },
         nombre: { type: 'string', description: 'Nombre del interesado' },
-        diaHorario: { type: 'string', description: 'Descripción del turno elegido, ej: "jueves 19/6 a las 14:00"' },
-        slotISO: { type: 'string', description: 'ISO 8601 del slot exacto elegido por el interesado, ej: "2026-06-19T14:00:00.000Z". Siempre completar cuando se eligió un slot del listado.' },
+        dia: { type: 'string', description: 'Día elegido en formato YYYY-MM-DD, tomado de la lista DÍAS PARA VISITAS' },
+        franja: { type: 'string', enum: ['mañana', 'tarde'], description: 'Franja preferida (si le da lo mismo: mañana)' },
       },
-      required: ['direccion', 'nombre', 'diaHorario'],
+      required: ['direccion', 'nombre', 'dia', 'franja'],
     },
   },
 ]
+
+// ── Visitas: día de lunes a viernes, desde hoy hasta 7 días; franja mañana o tarde ──
+const FRANJAS: Record<string, string> = { 'mañana': 'por la mañana (8:30 a 11:30)', 'tarde': 'por la tarde (16 a 18)' }
+
+function hoyARDia(): Date {
+  const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d))
+}
+/** Días hábiles (lun a vie) desde hoy hasta 7 días */
+function diasParaVisitas(): Date[] {
+  const hoy = hoyARDia()
+  const dias: Date[] = []
+  for (let i = 0; i <= 7; i++) {
+    const d = new Date(hoy.getTime() + i * 86_400_000)
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) dias.push(d)
+  }
+  return dias
+}
+const labelDiaVisita = (d: Date) => d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric', timeZone: 'UTC' })
+
+/** Valida el día pedido; devuelve la fecha o un mensaje de error para el agente */
+function validarDiaVisita(dia: unknown, franja: unknown): { fecha: Date; franja: 'mañana' | 'tarde' } | string {
+  const f = String(franja) === 'tarde' ? 'tarde' : 'mañana'
+  const m = String(dia || '').match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!m) return 'El día tiene que venir en formato YYYY-MM-DD, de la lista DÍAS PARA VISITAS.'
+  const fecha = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
+  if (fecha.getUTCDay() === 0 || fecha.getUTCDay() === 6) return 'Ese día es fin de semana: las visitas son solo de lunes a viernes. Ofrecé un día hábil de la lista.'
+  if (!diasParaVisitas().some((d) => d.getTime() === fecha.getTime())) return 'Ese día está fuera del rango (desde hoy hasta 7 días). Ofrecé un día de la lista DÍAS PARA VISITAS.'
+  return { fecha, franja: f }
+}
 
 async function ejecutarHerramienta(
   nombre: string,
@@ -173,89 +202,58 @@ async function ejecutarHerramienta(
   }
 
   if (nombre === 'reprogramar_visita') {
-    const slotISO = input.slotISO ? String(input.slotISO) : null
-    const nuevaFecha = slotISO ? new Date(slotISO) : null
-    if (!nuevaFecha) return 'slotISO inválido, no se pudo reprogramar.'
+    const v = validarDiaVisita(input.dia, input.franja)
+    if (typeof v === 'string') return v
 
-    // Buscar la visita más reciente de esta conversación
     const visita = await prisma.visita.findFirst({
       where: { conversacionId },
       orderBy: { createdAt: 'desc' },
       include: { propiedad: { select: { direccion: true } } },
     })
     if (!visita) return 'No encontré una visita registrada para esta conversación.'
+    if (visita.googleEventId) cancelarEventoVisita(visita.googleEventId).catch(() => {})
 
-    // Cancelar evento de Google Calendar anterior si existe
-    if (visita.googleEventId) {
-      cancelarEventoVisita(visita.googleEventId).catch(() => {})
-    }
-
-    // Actualizar la visita con el nuevo horario
-    const visitaActualizada = await prisma.visita.update({
-      where: { id: visita.id },
-      data: {
-        fechaPropuesta: String(input.diaHorario || ''),
-        fechaSolicitada: nuevaFecha,
-        googleEventId: null,
-      },
-    })
-
-    // Vuelve a PENDIENTE_CONFIRMACION hasta que el operador confirme el nuevo horario
+    const pedido = `${labelDiaVisita(v.fecha)} ${FRANJAS[v.franja]}`
     await prisma.visita.update({
-      where: { id: visitaActualizada.id },
-      data: { estado: 'PENDIENTE_CONFIRMACION' },
+      where: { id: visita.id },
+      data: { fechaPropuesta: pedido, fechaSolicitada: v.fecha, franja: v.franja, fechaConfirmada: null, googleEventId: null, estado: 'PENDIENTE_CONFIRMACION' },
     })
-
-    // Aviso de recepción — la confirmación definitiva la manda el operador desde el CRM
-    const diaHorario = String(input.diaHorario || '')
-    sendText(
-      numeroDestino,
-      `Hola, ${visita.nombreContacto}. Recibimos tu pedido de cambio para el ${diaHorario}. Nuestro equipo lo va a confirmar en breve. — Gutleber & Co.`,
-    ).catch(() => {})
-
-    return 'Pedido de reprogramación registrado. El sistema mandó aviso de recepción. La confirmación definitiva la envía el operador desde el CRM. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Te confirmamos el cambio en breve."'
+    alertarVisita({
+      nombre: visita.nombreContacto,
+      direccion: visita.propiedad?.direccion ?? 'la propiedad',
+      diaHorario: `CAMBIO al ${pedido}. Confirmá el horario en Visitas`,
+      conversacionId,
+    }).catch(() => {})
+    sendText(numeroDestino, `Hola, ${visita.nombreContacto}. Recibimos tu pedido de cambio para el ${pedido}. Cintia te confirma el horario exacto a la brevedad. — Gutleber & Co.`).catch(() => {})
+    return 'Cambio registrado. Ya se le avisó al interesado que Cintia confirma el horario exacto. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Cintia te confirma el horario en breve."'
   }
 
   if (nombre === 'registrar_visita') {
+    const v = validarDiaVisita(input.dia, input.franja)
+    if (typeof v === 'string') return v
     const direccionBuscada = String(input.direccion || '').toLowerCase()
     const prop = propiedades.find(p => p.direccion.toLowerCase().includes(direccionBuscada))
+    const nombreLead = String(input.nombre || 'cliente')
+    const pedido = `${labelDiaVisita(v.fecha)} ${FRANJAS[v.franja]}`
 
-    const slotISO = input.slotISO ? String(input.slotISO) : null
-    const fechaSolicitada = slotISO ? new Date(slotISO) : null
-
-    const visita = await prisma.visita.create({
+    await prisma.visita.create({
       data: {
-        propiedadId: prop?.id,
-        conversacionId,
-        personaId,
-        nombreContacto: String(input.nombre || ''),
-        numeroContacto: numeroDestino,
-        fechaPropuesta: String(input.diaHorario || ''),
-        ...(fechaSolicitada ? { fechaSolicitada } : {}),
+        propiedadId: prop?.id, conversacionId, personaId,
+        nombreContacto: nombreLead, numeroContacto: numeroDestino,
+        fechaPropuesta: pedido, fechaSolicitada: v.fecha, franja: v.franja,
       },
     })
-
-    await prisma.conversacion.update({
-      where: { id: conversacionId },
-      data: { etapa: EtapaConversacion.VISITA_PENDIENTE },
-    })
+    await prisma.conversacion.update({ where: { id: conversacionId }, data: { etapa: EtapaConversacion.VISITA_PENDIENTE } })
 
     alertarVisita({
-      nombre: String(input.nombre || ''),
-      direccion: String(input.direccion || ''),
-      diaHorario: String(input.diaHorario || ''),
+      nombre: nombreLead,
+      direccion: prop?.direccion ?? String(input.direccion || ''),
+      diaHorario: `${pedido}. Confirmá el horario en Visitas`,
       conversacionId,
     }).catch(() => {})
 
-    // Aviso de recepción — la confirmación definitiva la manda el operador desde el CRM
-    const nombreRecib = String(input.nombre || 'cliente')
-    const diaRecib = String(input.diaHorario || '')
-    sendText(
-      numeroDestino,
-      `Hola, ${nombreRecib}. Recibimos tu solicitud de visita para el ${diaRecib}. Nuestro equipo la va a confirmar en breve. — Gutleber & Co.`,
-    ).catch(() => {})
-
-    return 'Solicitud registrada. El sistema mandó aviso de recepción. La confirmación definitiva (con fecha, hora y Calendar) la envía el operador desde el CRM. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Te avisamos en cuanto confirmemos."'
+    sendText(numeroDestino, `Hola, ${nombreLead}. Recibimos tu pedido de visita para el ${pedido}. Cintia te confirma el horario exacto a la brevedad. — Gutleber & Co.`).catch(() => {})
+    return 'Pedido de visita registrado. Ya se le avisó al interesado que Cintia confirma el horario exacto. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Cintia te confirma el horario en breve."'
   }
 
   return 'Herramienta desconocida.'
@@ -322,25 +320,10 @@ ${requisitos}` : ''
       hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires',
     })
 
-    // Disponibilidad real de hoy y mañana (2 días hábiles)
-    const diasHabiles = proximosDiasHabiles(2)
-    const disponibilidadDias = await Promise.all(
-      diasHabiles.map(async fecha => {
-        const slots = await turnosDisponibles(fecha)
-        return { fecha, label: labelDia(fecha), slots }
-      })
-    )
-    // Numeración global para que el modelo copie texto pre-formateado y no parsee los ISO
-    let slotNum = 1
-    const disponibilidadTexto = disponibilidadDias.flatMap(({ label, slots }) => {
-      if (slots.length === 0) return [`${label}: sin disponibilidad`]
-      return slots.map(s => {
-        const horaAR = s.toLocaleTimeString('es-AR', {
-          hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires',
-        })
-        return `${slotNum++}. ${label} a las ${horaAR} [slotISO:${s.toISOString()}]`
-      })
-    }).join('\n')
+    // Días posibles para visitas (lunes a viernes, desde hoy hasta 7 días)
+    const diasVisitaTexto = diasParaVisitas()
+      .map((d) => `- ${labelDiaVisita(d)} → ${d.toISOString().slice(0, 10)}`)
+      .join('\n')
 
     const system = `Sos el agente de ventas virtual de Gutleber & Co., inmobiliaria en Posadas, Misiones, Argentina. Atendés consultas 24/7 sobre propiedades en ${operacion}, hablando por WhatsApp.
 
@@ -353,10 +336,8 @@ ${requisitosAlquiler}
 HORARIOS DE ATENCIÓN DE LA INMOBILIARIA:
 ${horarios}
 
-DISPONIBILIDAD DE VISITAS (hoy y mañana, turnos 45 min, corte mediodía 12-14hs):
-${disponibilidadTexto}
-
-REGLA IMPORTANTE: si un día aparece en la lista de disponibilidad con slots, ES POSIBLE visitar ese día. No uses los horarios de oficina para decidir si hoy es posible — eso ya está calculado en la lista. Si hoy tiene slots disponibles, ofrecé hoy. Si no tiene slots, ofrecé mañana.
+DÍAS PARA VISITAS (solo lunes a viernes, desde hoy hasta 7 días; formato interno YYYY-MM-DD):
+${diasVisitaTexto}
 
 CÓMO CALIFICAR AL INTERESADO (en orden, sin bombardear con preguntas):
 1. Qué zona o barrio prefiere
@@ -365,18 +346,14 @@ CÓMO CALIFICAR AL INTERESADO (en orden, sin bombardear con preguntas):
 4. Su nombre, para que el asesor pueda contactarlo
 
 CÓMO MANEJAR VISITAS:
-1. Cuando alguien quiere ver una propiedad, mostrá los turnos disponibles como lista numerada. Copiá exactamente el texto de cada slot ANTES del [slotISO:...] — ese código es solo para uso interno, nunca se lo mostrás al lead. Ejemplo de lo que le mandás:
-   "¿Cuándo querés visitarla? Turnos disponibles:
-   1. martes 8/7 a las 9:00
-   2. martes 8/7 a las 9:45
-   ¿Cuál te queda mejor?"
-2. Si propone un horario distinto, explicale con firmeza pero cordialidad que los turnos son fijos para organizarnos bien, y pedile que elija uno de la lista.
-3. Pedí el nombre si todavía no lo tenés, antes de registrar.
-4. Una vez que eligió y tenés su nombre, usá registrar_visita: diaHorario = texto del turno (ej: "martes 8/7 a las 9:00"), slotISO = el [slotISO:...] del turno elegido.
-5. Después de registrar_visita el sistema mandó un aviso de recepción al lead. La confirmación definitiva (con fecha y hora exacta) la envía el equipo de Gutleber desde el sistema. Tu respuesta debe ser UNA sola frase corta aclarando eso. Ejemplo: "¡Listo, [nombre]! Tomamos el pedido, te confirmamos en breve." Nada más.
+1. Las visitas son SOLO de lunes a viernes. Nunca ofrezcas sábado ni domingo; si el interesado los pide, explicale con amabilidad que las visitas se coordinan de lunes a viernes y ofrecé un día hábil.
+2. No ofrezcas horarios exactos. Preguntá qué día le queda bien (de la lista DÍAS PARA VISITAS) y si prefiere por la mañana (8:30 a 11:30) o por la tarde (16 a 18). Si le da lo mismo, proponé la mañana.
+3. Pedí el nombre si todavía no lo tenés.
+4. Con la propiedad, el día, la franja y el nombre, usá registrar_visita (dia en formato YYYY-MM-DD de la lista).
+5. Aclarale que el horario exacto lo confirma Cintia. El sistema ya le mandó al interesado el aviso de recepción: respondé con UNA sola frase corta. Ejemplo: "¡Listo, [nombre]! Cintia te confirma el horario en breve."
 
 REPROGRAMAR VISITA:
-Si el interesado pide cambiar el horario de una visita ya registrada, mostrá los turnos disponibles igual que en el paso 1, pero usá reprogramar_visita (no registrar_visita). Pasá diaHorario y slotISO del nuevo turno elegido. Después de llamar a reprogramar_visita, respondé con UNA sola frase corta aclarando que el equipo va a confirmar el cambio. Ejemplo: "¡Listo, [nombre]! Pedido de cambio registrado, te confirmamos en breve."
+Si el interesado quiere cambiar una visita ya pedida, preguntá el nuevo día y la franja con las mismas reglas y usá reprogramar_visita (no registrar_visita). Después respondé con UNA sola frase corta, ej: "¡Listo, [nombre]! Cintia te confirma el nuevo horario en breve."
 
 FOTOS:
 Si el interesado pide ver fotos o imágenes de una propiedad, usá la herramienta enviar_fotos con la dirección correspondiente. No digas que vas a mandar las fotos hasta haber usado la herramienta.

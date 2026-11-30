@@ -9,6 +9,7 @@ interface Visita {
   numeroContacto: string
   fechaPropuesta: string
   fechaSolicitada?: string
+  franja?: string | null
   fechaConfirmada?: string
   estado: 'PENDIENTE_CONFIRMACION' | 'CONFIRMADA' | 'REPROGRAMADA' | 'REALIZADA' | 'CANCELADA'
   notas?: string
@@ -49,23 +50,12 @@ function formatSlotAR(iso: string) {
   })
 }
 
-function labelDiaAR(iso: string) {
-  return new Date(iso).toLocaleDateString('es-AR', {
-    weekday: 'long', day: '2-digit', month: 'long', timeZone: 'America/Argentina/Buenos_Aires',
-  })
-}
-
-function fechaARFromISO(iso: string) {
-  // ISO UTC → YYYY-MM-DD en AR (UTC-3)
-  const d = new Date(new Date(iso).getTime() - 3 * 60 * 60 * 1000)
-  return d.toISOString().slice(0, 10)
-}
 
 function proximosDias(n: number): string[] {
   const dias: string[] = []
   const cursor = new Date()
   while (dias.length < n) {
-    if (cursor.getDay() !== 0) {
+    if (cursor.getDay() !== 0 && cursor.getDay() !== 6) { // visitas solo de lunes a viernes
       dias.push(cursor.toISOString().slice(0, 10))
     }
     cursor.setDate(cursor.getDate() + 1)
@@ -78,7 +68,8 @@ export default function Visitas() {
   const [filtro, setFiltro] = useState<string>('PENDIENTE_CONFIRMACION')
   const [confirmando, setConfirmando] = useState<string | null>(null)
   const [fechaConfirm, setFechaConfirm] = useState('')
-  const [slotSeleccionado, setSlotSeleccionado] = useState<string | null>(null)
+  // Hora que elige Cintia (sugerida según la franja pedida; es negociable)
+  const [horaConfirm, setHoraConfirm] = useState('08:30')
   const [toast, setToast] = useState('')
   const [tabActiva, setTabActiva] = useState<'visitas' | 'disponibilidad'>('visitas')
   const [fechaBloqueo, setFechaBloqueo] = useState(new Date().toISOString().slice(0, 10))
@@ -87,12 +78,6 @@ export default function Visitas() {
     queryKey: ['visitas', filtro],
     queryFn: () => api.get('/visitas', { params: filtro ? { estado: filtro } : {} }).then(r => r.data),
     refetchInterval: 15000,
-  })
-
-  const { data: dispConfirm } = useQuery<Disponibilidad>({
-    queryKey: ['disponibilidad', fechaConfirm],
-    queryFn: () => api.get('/visitas/disponibilidad', { params: { fecha: fechaConfirm } }).then(r => r.data),
-    enabled: !!fechaConfirm,
   })
 
   const { data: dispBloqueo } = useQuery<Disponibilidad>({
@@ -115,7 +100,6 @@ export default function Visitas() {
       qc.invalidateQueries({ queryKey: ['disponibilidad'] })
       setConfirmando(null)
       setFechaConfirm('')
-      setSlotSeleccionado(null)
       mostrarToast('Visita confirmada — se le avisó al interesado por WhatsApp')
     },
     onError: () => mostrarToast('Error al confirmar'),
@@ -152,9 +136,10 @@ export default function Visitas() {
 
   function abrirConfirmar(v: Visita) {
     setConfirmando(v.id)
-    setSlotSeleccionado(null)
+    setHoraConfirm(v.franja === 'tarde' ? '16:00' : '08:30')
     if (v.fechaSolicitada) {
-      setFechaConfirm(fechaARFromISO(v.fechaSolicitada))
+      // fechaSolicitada es un día calendario (medianoche UTC): se toma la fecha tal cual
+      setFechaConfirm(v.fechaSolicitada.slice(0, 10))
     } else {
       const manana = new Date()
       manana.setDate(manana.getDate() + 1)
@@ -233,9 +218,10 @@ export default function Visitas() {
                     <div className="flex items-center gap-1 text-xs text-piedra">
                       <Clock size={11} /> Solicitado: "{v.fechaPropuesta}"
                     </div>
-                    {v.fechaSolicitada && (
+                    {v.fechaSolicitada && v.franja && (
                       <p className="text-xs text-blue-700 font-semibold mt-0.5">
-                        ★ Slot elegido: {labelDiaAR(v.fechaSolicitada)} a las {formatSlotAR(v.fechaSolicitada)}
+                        ★ Prefiere: {new Date(v.fechaSolicitada.slice(0, 10) + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
+                        {' '}por la {v.franja} ({v.franja === 'tarde' ? '16 a 18' : '8:30 a 11:30'})
                       </p>
                     )}
                     {v.fechaConfirmada && (
@@ -255,7 +241,7 @@ export default function Visitas() {
                               {dias.map(dia => (
                                 <button
                                   key={dia}
-                                  onClick={() => { setFechaConfirm(dia); setSlotSeleccionado(null) }}
+                                  onClick={() => setFechaConfirm(dia)}
                                   className={`text-[11px] px-2.5 py-1 rounded-md font-medium border transition-colors ${
                                     fechaConfirm === dia
                                       ? 'bg-carbon text-white border-carbon'
@@ -268,56 +254,35 @@ export default function Visitas() {
                             </div>
                           </div>
 
-                          {fechaConfirm && dispConfirm && (
+                          {fechaConfirm && (
                             <div className="w-full">
-                              <p className="text-[11px] text-piedra mb-1.5 font-medium">Turno disponible:</p>
-                              <div className="flex flex-wrap gap-1.5">
-                                {dispConfirm.todos.map(slot => {
-                                  const disponible = dispConfirm.disponibles.includes(slot)
-                                  const seleccionado = slotSeleccionado === slot
-                                  const esSolicitado = v.fechaSolicitada &&
-                                    Math.abs(new Date(slot).getTime() - new Date(v.fechaSolicitada).getTime()) < 60000
-                                  return (
-                                    <button
-                                      key={slot}
-                                      onClick={() => disponible && setSlotSeleccionado(slot)}
-                                      disabled={!disponible}
-                                      className={`text-[11px] px-2.5 py-1 rounded-md font-semibold border transition-colors ${
-                                        !disponible
-                                          ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed line-through'
-                                          : seleccionado
-                                          ? 'bg-green-600 text-white border-green-600'
-                                          : esSolicitado
-                                          ? 'bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100'
-                                          : 'bg-white text-carbon border-gray-200 hover:border-carbon'
-                                      }`}
-                                    >
-                                      {formatSlotAR(slot)}{esSolicitado && !seleccionado ? ' ★' : ''}
-                                    </button>
-                                  )
-                                })}
-                              </div>
-                              {slotSeleccionado && (
-                                <p className="text-[11px] text-green-700 mt-1.5 font-medium">
-                                  ✓ {labelDiaAR(slotSeleccionado)} {formatSlotAR(slotSeleccionado)}
-                                </p>
-                              )}
+                              <p className="text-[11px] text-piedra mb-1.5 font-medium">Hora (sugerida según la franja, podés cambiarla):</p>
+                              <input
+                                type="time"
+                                step={900}
+                                value={horaConfirm}
+                                onChange={(e) => setHoraConfirm(e.target.value)}
+                                className="form-input w-32 text-sm"
+                              />
+                              <p className="text-[11px] text-green-700 mt-1.5 font-medium">
+                                ✓ {new Date(fechaConfirm + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })} a las {horaConfirm}
+                              </p>
                             </div>
                           )}
 
                           <div className="flex gap-2 w-full justify-end mt-1 flex-wrap">
                             <button
-                              onClick={() => { setConfirmando(null); setFechaConfirm(''); setSlotSeleccionado(null) }}
+                              onClick={() => { setConfirmando(null); setFechaConfirm('') }}
                               className="text-xs text-piedra hover:text-carbon px-2 py-1"
                             >
                               Cancelar
                             </button>
                             <button
-                              onClick={() => slotSeleccionado && confirmar.mutate({ id: v.id, slot: slotSeleccionado })}
-                              disabled={!slotSeleccionado || confirmar.isPending}
+                              onClick={() => fechaConfirm && horaConfirm && confirmar.mutate({ id: v.id, slot: `${fechaConfirm}T${horaConfirm}:00-03:00` })}
+                              disabled={!fechaConfirm || !horaConfirm || confirmar.isPending}
                               className="btn-primary text-xs py-1.5 px-3 disabled:opacity-40"
                             >
-                              Confirmar turno
+                              Confirmar visita
                             </button>
                           </div>
                         </div>

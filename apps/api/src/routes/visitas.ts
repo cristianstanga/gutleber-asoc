@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../index'
-import { sendText } from '../services/whatsapp-meta'
+import { sendText, sendTemplate } from '../services/whatsapp-meta'
 import { crearEventoVisita, cancelarEventoVisita } from '../services/google-calendar'
 import { turnosDisponibles, todosLosTurnos, formatearHoras } from '../services/disponibilidad'
 import { EstadoVisita } from '@prisma/client'
@@ -67,11 +67,23 @@ router.delete('/bloquear/:id', requireAdmin, async (req, res) => {
   res.json({ ok: true })
 })
 
+// "miércoles 2 de diciembre a las 10:30" (hora de Argentina)
+function fechaParaPlantilla(d: Date): string {
+  const tz = 'America/Argentina/Buenos_Aires'
+  const dia = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: tz }).replace(',', '')
+  const hora = d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone: tz })
+  return `${dia} a las ${hora}`
+}
+
 router.patch('/:id/confirmar', async (req, res) => {
   const { fechaConfirmada } = req.body
   if (!fechaConfirmada) return res.status(400).json({ error: 'fechaConfirmada requerida' })
 
   const fechaDate = new Date(fechaConfirmada)
+  if (isNaN(fechaDate.getTime())) return res.status(400).json({ error: 'Fecha inválida' })
+  // Visitas solo de lunes a viernes (día de la semana en hora de Argentina)
+  const diaSemana = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'America/Argentina/Buenos_Aires' }).format(fechaDate)
+  if (diaSemana === 'Sat' || diaSemana === 'Sun') return res.status(400).json({ error: 'Las visitas son solo de lunes a viernes' })
 
   const visita = await prisma.visita.update({
     where: { id: req.params.id },
@@ -84,17 +96,18 @@ router.patch('/:id/confirmar', async (req, res) => {
     timeZone: 'America/Argentina/Buenos_Aires',
   })
 
-  const msg =
-    `¡Hola ${visita.nombreContacto}! 👋\n\n` +
-    `Tu visita a *${visita.propiedad?.direccion || 'la propiedad'}* quedó confirmada para:\n` +
-    `📅 ${fechaStr}\n\n` +
-    `Te esperamos. Cualquier consulta, escribinos.\n` +
-    `— *Gutleber & Co.*`
-
+  // Plantilla (llega aunque hayan pasado más de 24 hs); si falla, texto libre como respaldo
+  const direccion = visita.propiedad?.direccion || 'la propiedad'
   try {
-    await sendText(visita.numeroContacto, msg)
+    await sendTemplate(visita.numeroContacto, 'gutleber_visita_confirmada', [visita.nombreContacto, direccion, fechaParaPlantilla(fechaDate)])
   } catch {
-    // El envío puede fallar por ventana de 24hs — la visita queda confirmada igual
+    const msg =
+      `¡Hola ${visita.nombreContacto}! 👋\n\n` +
+      `Tu visita a *${direccion}* quedó confirmada para:\n` +
+      `📅 ${fechaStr}\n\n` +
+      `Te esperamos. Cualquier consulta, escribinos.\n` +
+      `— *Gutleber & Co.*`
+    await sendText(visita.numeroContacto, msg).catch(() => { /* la visita queda confirmada igual */ })
   }
 
   const googleEventId = await crearEventoVisita({

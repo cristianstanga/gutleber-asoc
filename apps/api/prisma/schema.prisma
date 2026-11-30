@@ -366,7 +366,8 @@ model Visita {
   nombreContacto  String
   numeroContacto  String
   fechaPropuesta  String       // texto libre: lo que dijo el lead ("sábado a la tarde")
-  fechaSolicitada DateTime?    // slot exacto que eligió el lead (cuando el agente ofreció opciones)
+  fechaSolicitada DateTime?    // día que pidió el lead (lunes a viernes)
+  franja          String?      // 'mañana' (8:30-11:30) o 'tarde' (16-18): la hora exacta la confirma Cintia
   fechaConfirmada DateTime?
   estado          EstadoVisita @default(PENDIENTE_CONFIRMACION)
   notas           String?
