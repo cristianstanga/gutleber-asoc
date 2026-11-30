@@ -1,4 +1,4 @@
-import { sendTemplate } from './whatsapp-meta'
+import { sendTemplate, sendText } from './whatsapp-meta'
 import { logger } from '../index'
 
 // Números de los operadores que reciben alertas (formato internacional sin +), ej: 5493764716705
@@ -22,9 +22,13 @@ export async function alertarOperadores(resumen: string): Promise<void> {
   const linea = resumen.replace(/\s*\n+\s*/g, ' · ').replace(/\s{4,}/g, ' ').trim().slice(0, 900)
   await Promise.allSettled(
     operadores.map(num =>
-      sendTemplate(num, 'gutleber_alerta_interna', [linea]).catch(err =>
-        logger.error({ err, num }, '❌ Error enviando alerta a operador'),
-      ),
+      sendTemplate(num, 'gutleber_alerta_interna', [linea]).catch((err) => {
+        // Respaldo (p. ej. mientras Meta no aprueba la plantilla): texto libre, llega si el operador
+        // le escribió al número oficial en las últimas 24 hs
+        logger.warn({ err: String(err), num }, '⚠️ Plantilla de alerta falló — envío como texto')
+        return sendText(num, `🔔 Aviso del sistema Gutleber & Co.: ${linea}.`).catch((e) =>
+          logger.error({ err: e, num }, '❌ Error enviando alerta a operador'))
+      }),
     ),
   )
 }
