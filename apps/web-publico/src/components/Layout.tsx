@@ -7,7 +7,6 @@ import { EMPRESA } from '../lib/empresa'
 
 const NAV = [
   { to: '/propiedades', label: 'Propiedades' },
-  { to: '/propietarios', label: 'Propietarios' },
   { to: '/tasaciones', label: 'Tasaciones' },
   { to: '/servicios', label: 'Servicios' },
   { to: '/nosotros', label: 'Nosotros' },

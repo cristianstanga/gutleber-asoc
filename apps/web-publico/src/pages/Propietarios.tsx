@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MessageCircle, Check, BadgeCheck, LineChart, BellRing, FileText, Smartphone, RefreshCw } from 'lucide-react'
@@ -36,6 +36,15 @@ const Item = ({ children }: { children: ReactNode }) => (
 )
 
 export default function Propietarios() {
+  // Página privada: solo se comparte por link. Se le pide a los buscadores que no la indexen.
+  useEffect(() => {
+    const meta = document.createElement('meta')
+    meta.name = 'robots'
+    meta.content = 'noindex, nofollow'
+    document.head.appendChild(meta)
+    return () => { document.head.removeChild(meta) }
+  }, [])
+
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
   const whatsapp = config?.contacto_whatsapp || '5493765410765'
   const waHref = waLink(whatsapp, 'Hola! Tengo una propiedad y me interesa que la administren. ¿Me cuentan cómo trabajan?')
