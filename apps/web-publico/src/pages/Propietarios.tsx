@@ -73,7 +73,7 @@ export default function Propietarios() {
               </Link>
             </div>
           </div>
-          <img src="/propietarios/panel-resumen.jpg" alt="Panel del propietario con sus propiedades" className="rounded-xl shadow-2xl border border-white/10" />
+          <img src="/img-propietarios/panel-resumen.jpg" alt="Panel del propietario con sus propiedades" className="rounded-xl shadow-2xl border border-white/10" />
         </div>
       </section>
 
@@ -97,7 +97,7 @@ export default function Propietarios() {
           <h2 className="font-display text-2xl text-petroleo text-center">Lo que ves como propietario</h2>
 
           <Bloque icono={<LineChart size={18} />} titulo="El estado de cada propiedad, mes a mes"
-            img="/propietarios/panel-analisis.jpg" alt="Análisis de una propiedad: flujo de caja y próximo ajuste">
+            img="/img-propietarios/panel-analisis.jpg" alt="Análisis de una propiedad: flujo de caja y próximo ajuste">
             <p>Con tu usuario entrás a tu panel y ves todas tus propiedades: inquilino, alquiler vigente, vigencia del contrato y si el pago del mes está al día.</p>
             <ul className="space-y-1.5">
               <Item>Flujo de caja: lo cobrado y lo transferido a tu cuenta, mes a mes.</Item>
@@ -107,7 +107,7 @@ export default function Propietarios() {
           </Bloque>
 
           <Bloque icono={<BellRing size={18} />} titulo="Te enterás sin preguntar" invertido angosta
-            img="/propietarios/whatsapp.jpg" alt="Avisos por WhatsApp de cobro y transferencia">
+            img="/img-propietarios/whatsapp.jpg" alt="Avisos por WhatsApp de cobro y transferencia">
             <p>Cuando el inquilino paga, te llega un WhatsApp. Cuando te transferimos, otro, con el detalle: alquiler cobrado, honorarios y total transferido.</p>
             <ul className="space-y-1.5">
               <Item>Aviso de cobro del alquiler.</Item>
@@ -117,13 +117,13 @@ export default function Propietarios() {
           </Bloque>
 
           <Bloque icono={<FileText size={18} />} titulo="Resumen y liquidaciones en PDF"
-            img="/propietarios/resumen-pdf.jpg" alt="Resumen de propiedad en PDF">
+            img="/img-propietarios/resumen-pdf.jpg" alt="Resumen de propiedad en PDF">
             <p>Descargás un resumen de cada propiedad con el detalle de los últimos meses: cobrado, honorarios, neto, transferido y saldo, más el comportamiento de pago del inquilino.</p>
             <p>Ideal para tu contador o para tener todo ordenado.</p>
           </Bloque>
 
           <Bloque icono={<RefreshCw size={18} />} titulo="Ajustes según contrato, sin olvidos" invertido angosta
-            img="/propietarios/panel-celular.jpg" alt="Panel del propietario en el celular">
+            img="/img-propietarios/panel-celular.jpg" alt="Panel del propietario en el celular">
             <p>El sistema calcula cada ajuste con el índice oficial (ICL del Banco Central o IPC del INDEC) según las fechas de tu contrato, lo revisamos y le informamos al inquilino el nuevo monto con anticipación.</p>
             <p className="flex items-center gap-2 text-sm"><Smartphone size={16} /> Y todo esto lo ves también desde el celular.</p>
           </Bloque>
