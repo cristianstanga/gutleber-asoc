@@ -25,7 +25,7 @@ Los mensajes de WhatsApp (agente IA, cron jobs de pagos/visitas/índices), los P
 
 ## Contacto oficial
 
-- **WhatsApp comercial para redes (Instagram, placas): el de Cintia, 376 471-6705** (`wa.me/5493764716705`) — decisión del cliente 2026-11-27. Constante `WHATSAPP_COMERCIAL` en `apps/api/src/services/placas-ig.ts`. Ojo: los mensajes a ese número NO entran al CRM ni al agente IA (esos viven en el número oficial de abajo).
+- **WhatsApp público en todos lados (sitio, Instagram, placas): el OFICIAL 376 541-0765** — decisión del cliente 2026-11-29 (antes las placas usaban el de Cintia, 376 471-6705, que no entra al CRM ni al agente). Constante `WHATSAPP_COMERCIAL` en `apps/api/src/services/placas-ig.ts`. El de Cintia queda para alertas internas (`NOTIF_OPERADORES`).
 
 - WhatsApp: +54 9 3765 41-0765 — integrado vía API oficial de Meta Cloud en `apps/api/src/services/whatsapp-meta.ts` (no confundir con la carpeta vieja `apps/api/baileys_auth_info`, que no está conectada a ningún endpoint activo).
   - Re-registrado el 2026-11-27 → **Phone Number ID `1462462540282792`** (cargado en Dokploy). Negocio Meta "Gutleber & Asoc." (`1975003893122631`), app `1520190126476921`, system user "Employee".

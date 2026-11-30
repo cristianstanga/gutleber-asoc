@@ -37,9 +37,9 @@ const NEGRO = '#121212'
 /** Acento de redes sociales (precio) — ver brand/brand.config.json → redes.acento */
 export const ACENTO_REDES = '#9FD4EC'
 
-/** WhatsApp comercial para redes (Cintia) — decisión del cliente 2026-11-27 */
-export const WHATSAPP_COMERCIAL = '376 471-6705'
-export const WHATSAPP_COMERCIAL_LINK = 'https://wa.me/5493764716705'
+/** WhatsApp para redes: el número OFICIAL (entra al CRM y al agente IA) — decisión del cliente 2026-11-29 */
+export const WHATSAPP_COMERCIAL = '376 541-0765'
+export const WHATSAPP_COMERCIAL_LINK = 'https://wa.me/5493765410765'
 
 /** Máximo de Instagram: 10 imágenes por carrusel → portada + 8 fotos + cierre */
 const MAX_FOTOS = 9
