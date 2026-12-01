@@ -8,6 +8,9 @@
  *  3. 10 días antes de la fecha de ajuste, si nadie la anuló, se aplica sola: se actualiza el
  *     contrato, los pagos desde esa fecha y se avisa al inquilino por WhatsApp.
  *
+ *  Siempre quedan al menos 5 días para revisar: si la propuesta se crea tarde (p. ej. el contrato se cargó
+ *  cerca de la fecha de ajuste), se aplica 5 días después de creada.
+ *
  *  Ajustes ATRASADOS (fecha ya pasada al generar la propuesta) o sin cálculo posible NUNCA se aplican
  *  solos: quedan para que Cintia los revise.
  */
@@ -18,6 +21,8 @@ import { alertarOperadores } from './alertas-operador'
 
 const DIAS_PROPUESTA = 15
 const DIAS_APLICACION = 10
+/** Días mínimos que Cintia tiene para revisar una propuesta antes de que se aplique sola */
+const DIAS_REVISION_MIN = 5
 
 const formatARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
@@ -38,7 +43,7 @@ const sumarMeses = (f: Date, n: number) => {
 }
 
 /** Aplica un ajuste a un contrato: monto nuevo, próxima fecha, pagos desde la fecha de ajuste y aviso al inquilino. */
-export async function aplicarAjuste(vinculoId: string, porcentaje: number): Promise<{ montoAnterior: number; nuevoMonto: number; proximaActualizacion: Date }> {
+export async function aplicarAjuste(vinculoId: string, porcentaje: number): Promise<{ montoAnterior: number; nuevoMonto: number; proximaActualizacion: Date; avisado: boolean }> {
   const v = await prisma.vinculo.findUniqueOrThrow({ where: { id: vinculoId }, include: { propiedad: true, persona: true } })
   const meses = v.periodicidad || 4
   const fechaAjuste = v.proximaActualizacion ?? hoyAR()
@@ -53,18 +58,21 @@ export async function aplicarAjuste(vinculoId: string, porcentaje: number): Prom
     data: { monto: nuevoMonto },
   })
 
+  let avisado = false
   if (v.persona.whatsapp && v.indice) {
     const mesInicio = fechaAjuste.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
     try {
       await sendTemplate(v.persona.whatsapp, 'gutleber_ajuste_alquiler_v2', [
         v.persona.nombre, v.propiedad.direccion, v.indice, mesInicio, `${meses} meses`, formatARS(nuevoMonto),
       ])
+      avisado = true
     } catch (err) {
       logger.warn({ err, vinculoId }, '⚠️ No se pudo avisar el ajuste al inquilino por WhatsApp')
     }
   }
+  if (!v.persona.whatsapp) logger.warn(`⚠️ ${v.persona.nombre} no tiene WhatsApp cargado — no se le avisó el ajuste`)
   logger.info(`📈 Ajuste aplicado: ${v.propiedad.direccion} ${formatARS(montoAnterior)} → ${formatARS(nuevoMonto)} (${fmtPct(porcentaje)})`)
-  return { montoAnterior, nuevoMonto, proximaActualizacion }
+  return { montoAnterior, nuevoMonto, proximaActualizacion, avisado }
 }
 
 /** Crea las propuestas de los contratos que ajustan en los próximos 15 días (o atrasados) y avisa a Cintia. */
@@ -99,7 +107,8 @@ export async function generarPropuestas(): Promise<number> {
       detalle = err instanceof Error ? err.message : 'No se pudo calcular'
     }
 
-    const aplicarEl = atrasado || porcentaje === null ? null : sumarDias(fechaAjuste, -DIAS_APLICACION)
+    const aplicarEl = atrasado || porcentaje === null ? null
+      : new Date(Math.max(sumarDias(fechaAjuste, -DIAS_APLICACION).getTime(), sumarDias(hoy, DIAS_REVISION_MIN).getTime()))
     await prisma.propuestaAjuste.create({
       data: {
         vinculoId: v.id, fechaAjuste, indice: v.indice!, porcentajeCalculado: porcentaje, porcentaje,
@@ -134,6 +143,13 @@ export async function aplicarPropuestasVencidas(): Promise<number> {
   })
   let aplicadas = 0
   for (const p of propuestas) {
+    // Margen mínimo de revisión (también para propuestas creadas antes de esta regla)
+    const minimo = sumarDias(new Date(Date.UTC(p.createdAt.getUTCFullYear(), p.createdAt.getUTCMonth(), p.createdAt.getUTCDate())), DIAS_REVISION_MIN)
+    if (minimo > hoy) {
+      await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { aplicarEl: minimo } })
+      await alertarOperadores(`el ajuste de ${p.vinculo.propiedad.direccion} (${fmtPct(p.porcentaje!)}) se aplica solo el ${fechaCorta(minimo)}, para que tengas tiempo de revisarlo en Ajuste de índices`)
+      continue
+    }
     // Si el contrato ya avanzó de fecha (alguien lo ajustó a mano), la propuesta quedó vieja
     if (!p.vinculo.proximaActualizacion || p.vinculo.proximaActualizacion.getTime() !== p.fechaAjuste.getTime()) {
       await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'ANULADA' } })
@@ -143,7 +159,7 @@ export async function aplicarPropuestasVencidas(): Promise<number> {
       const r = await aplicarAjuste(p.vinculoId, p.porcentaje!)
       await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'APLICADA', aplicadaAt: new Date() } })
       aplicadas++
-      await alertarOperadores(`se aplicó el ajuste de ${p.vinculo.propiedad.direccion}: ${fmtPct(p.porcentaje!)}, de ${formatARS(r.montoAnterior)} a ${formatARS(r.nuevoMonto)}. Ya se le avisó al inquilino`)
+      await alertarOperadores(`se aplicó el ajuste de ${p.vinculo.propiedad.direccion}: ${fmtPct(p.porcentaje!)}, de ${formatARS(r.montoAnterior)} a ${formatARS(r.nuevoMonto)}. ${r.avisado ? 'Ya se le avisó al inquilino' : 'El inquilino NO tiene WhatsApp cargado: avisale vos'}`)
     } catch (err) {
       logger.error({ err, propuesta: p.id }, '❌ Error aplicando propuesta de ajuste')
     }
