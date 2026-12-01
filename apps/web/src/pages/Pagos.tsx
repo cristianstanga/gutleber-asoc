@@ -1467,6 +1467,16 @@ export default function Pagos() {
   const [vinculoSeleccionado, setVinculoSeleccionado] = useState<Vinculo | null>(null)
   const [filtroActivo, setFiltroActivo] = useState(true)
   const [vistaCobrosMes, setVistaCobrosMes] = useState(false)
+  const { usuario } = useAuthStore()
+  const [avisoRecordatorio, setAvisoRecordatorio] = useState('')
+  const enviarRecordatorio = useMutation({
+    mutationFn: () => api.post('/pagos/recordatorio-mes').then(r => r.data as { aEnviar: number; sinWhatsapp: string[] }),
+    onSuccess: (r) => setAvisoRecordatorio(
+      `Enviando ${r.aEnviar} recordatorio${r.aEnviar === 1 ? '' : 's'} (tarda unos segundos entre cada uno).` +
+      (r.sinWhatsapp.length ? ` Sin WhatsApp cargado: ${r.sinWhatsapp.join(', ')}.` : ''),
+    ),
+    onError: (e: any) => setAvisoRecordatorio(e?.response?.data?.error ?? 'No se pudo enviar el recordatorio'),
+  })
 
   const hoy = new Date()
   const mesCobro = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
@@ -1546,6 +1556,22 @@ export default function Pagos() {
               Cobros {mesLabel.slice(0, 3)}.
             </button>
           </div>
+          {usuario?.rol === 'ADMIN' && (
+            <div className="mt-3">
+              <button
+                onClick={() => {
+                  if (confirm(`¿Enviar ahora el recordatorio de vencimiento de ${mesLabel} a los inquilinos que todavía no pagaron?`)) {
+                    setAvisoRecordatorio(''); enviarRecordatorio.mutate()
+                  }
+                }}
+                disabled={enviarRecordatorio.isPending}
+                className="w-full text-xs px-3 py-1.5 rounded-lg border border-arena text-carbon hover:bg-crema transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                <Send size={13} /> {enviarRecordatorio.isPending ? 'Enviando…' : 'Enviar recordatorio del mes ahora'}
+              </button>
+              {avisoRecordatorio && <p className="text-xs text-piedra mt-2">{avisoRecordatorio}</p>}
+            </div>
+          )}
         </div>
 
         {/* Lista cobros del mes */}

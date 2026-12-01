@@ -6,6 +6,7 @@ import {
   generarReciboPDF, generarLiquidacionPDF,
   DatosRecibo, DatosLiquidacion, ConceptoExtra,
 } from '../services/pdf'
+import { recordatorioInquilinoVencimiento } from '../services/cron'
 import { sendText as sendMetaText, sendTemplate, sendPDF } from '../services/whatsapp-meta'
 
 const router = Router()
@@ -181,6 +182,18 @@ async function buildDatosLiquidacion(pagoId: string): Promise<DatosLiquidacion |
 }
 
 // ─── Rutas ────────────────────────────────────────────────────────────────────
+
+// Manda ahora el recordatorio de vencimiento del mes (por si falló el envío automático del primer día hábil)
+router.post('/recordatorio-mes', requireAdmin, async (_req: AuthRequest, res) => {
+  try {
+    const r = await recordatorioInquilinoVencimiento()
+    if (r.enCurso) return res.status(409).json({ error: 'Ya se están enviando los recordatorios. Esperá unos minutos.' })
+    res.json(r)
+  } catch (err) {
+    logger.error({ err }, 'Error en recordatorio manual')
+    res.status(500).json({ error: 'No se pudo enviar el recordatorio' })
+  }
+})
 
 router.get('/', async (req, res) => {
   const { estado, propiedadId, personaId, periodo, vinculoId, mesCobro } = req.query

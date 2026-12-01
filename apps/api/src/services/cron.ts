@@ -195,7 +195,15 @@ async function generarPagosMensuales() {
 
 // ─── Recordatorio al inquilino (vence en 3 días — día 2 del mes) ──────────────
 
-async function recordatorioInquilinoVencimiento() {
+let enviandoRecordatorios = false
+
+/**
+ * Recordatorio de vencimiento a inquilinos (primer día hábil del mes; también a mano desde Cobros).
+ * Genera los pagos del mes si faltan, devuelve cuántos se van a enviar y los manda en segundo plano.
+ */
+export async function recordatorioInquilinoVencimiento(): Promise<{ aEnviar: number; sinWhatsapp: string[]; enCurso?: boolean }> {
+  if (enviandoRecordatorios) return { aEnviar: 0, sinWhatsapp: [], enCurso: true }
+  await generarPagosMensuales() // no duplica: si ya existen, no hace nada
   const venc = vencimientoDelMes(hoyAR())
 
   const pagos = await prisma.pago.findMany({
@@ -207,19 +215,27 @@ async function recordatorioInquilinoVencimiento() {
     include: { persona: true, propiedad: true },
   })
 
-  for (const p of pagos) {
-    if (!p.persona?.whatsapp) { logger.warn(`⚠️  Sin WhatsApp para inquilino ${p.persona?.nombre} — recordatorio no enviado`); continue }
-    const vence = fechaLarga(p.fechaVencimiento)
-    try {
-      await sendTemplate(p.persona.whatsapp, 'gutleber_recordatorio_vencimiento', [
-        p.persona.nombre, vence, p.propiedad?.direccion ?? 'su propiedad', formatARS(p.monto),
-      ])
-      logger.info(`📨 Recordatorio enviado a ${p.persona.nombre}`)
-    } catch (err) {
-      logger.error({ err }, `Error enviando recordatorio a ${p.persona.nombre}`)
+  const sinWhatsapp = pagos.filter(p => !p.persona?.whatsapp).map(p => `${p.persona?.nombre ?? ''} ${p.persona?.apellido ?? ''}`.trim())
+  sinWhatsapp.forEach(n => logger.warn(`⚠️  Sin WhatsApp para inquilino ${n} — recordatorio no enviado`))
+  const conWhatsapp = pagos.filter(p => p.persona?.whatsapp)
+
+  enviandoRecordatorios = true
+  ;(async () => {
+    for (const p of conWhatsapp) {
+      const vence = fechaLarga(p.fechaVencimiento)
+      try {
+        await sendTemplate(p.persona!.whatsapp!, 'gutleber_recordatorio_vencimiento', [
+          p.persona!.nombre, vence, p.propiedad?.direccion ?? 'su propiedad', formatARS(p.monto),
+        ])
+        logger.info(`📨 Recordatorio enviado a ${p.persona!.nombre}`)
+      } catch (err) {
+        logger.error({ err }, `Error enviando recordatorio a ${p.persona!.nombre}`)
+      }
+      await pausaEntreEnvios()
     }
-    await pausaEntreEnvios()
-  }
+  })().finally(() => { enviandoRecordatorios = false })
+
+  return { aEnviar: conWhatsapp.length, sinWhatsapp }
 }
 
 // ─── Día de vencimiento, 8:30: "hoy vence" (o estado de deuda si arrastra meses) ──
