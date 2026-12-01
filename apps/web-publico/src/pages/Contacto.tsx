@@ -2,6 +2,9 @@ import { useQuery } from '@tanstack/react-query'
 import { MessageCircle, Instagram, Mail, Clock } from 'lucide-react'
 import { getConfig, waLink } from '../lib/api'
 
+// Oculto hasta definir los horarios de la oficina (2026-12-01). Poner en true para volver a mostrarlo.
+const MOSTRAR_HORARIOS = false
+
 export default function Contacto() {
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
   const whatsapp = config?.contacto_whatsapp || '5493765410765'
@@ -46,13 +49,15 @@ export default function Contacto() {
           </div>
         </a>
 
-        <div className="flex items-center gap-3 p-5">
-          <Clock className="text-acero" size={22} />
-          <div>
-            <p className="font-semibold text-petroleo">Horarios de atención</p>
-            <p className="text-sm text-petroleo/60">{config?.horarios_atencion}</p>
+        {MOSTRAR_HORARIOS && (
+          <div className="flex items-center gap-3 p-5">
+            <Clock className="text-acero" size={22} />
+            <div>
+              <p className="font-semibold text-petroleo">Horarios de atención</p>
+              <p className="text-sm text-petroleo/60">{config?.horarios_atencion}</p>
+            </div>
           </div>
-        </div>
+        )}
       </div>
     </div>
   )
