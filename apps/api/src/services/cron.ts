@@ -12,7 +12,7 @@
 import cron from 'node-cron'
 import { prisma, logger } from '../index'
 import { EstadoPago, TipoPago, Moneda } from '@prisma/client'
-import { sendText, sendTemplate } from './whatsapp-meta'
+import { sendText, sendTemplate, destinoWA } from './whatsapp-meta'
 import { alertarOperadores } from './alertas-operador'
 import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
 import { enviarCatalogoWA } from './catalogo-wa'
@@ -201,7 +201,7 @@ let enviandoRecordatorios = false
  * Recordatorio de vencimiento a inquilinos (primer día hábil del mes; también a mano desde Cobros).
  * Genera los pagos del mes si faltan, devuelve cuántos se van a enviar y los manda en segundo plano.
  */
-export async function recordatorioInquilinoVencimiento(): Promise<{ aEnviar: number; sinWhatsapp: string[]; enCurso?: boolean }> {
+export async function recordatorioInquilinoVencimiento(): Promise<{ aEnviar: number; sinWhatsapp: string[]; alNumeroDePrueba?: string[]; enCurso?: boolean }> {
   if (enviandoRecordatorios) return { aEnviar: 0, sinWhatsapp: [], enCurso: true }
   await generarPagosMensuales() // no duplica: si ya existen, no hace nada
   const venc = vencimientoDelMes(hoyAR())
@@ -215,16 +215,16 @@ export async function recordatorioInquilinoVencimiento(): Promise<{ aEnviar: num
     include: { persona: true, propiedad: true },
   })
 
-  const sinWhatsapp = pagos.filter(p => !p.persona?.whatsapp).map(p => `${p.persona?.nombre ?? ''} ${p.persona?.apellido ?? ''}`.trim())
+  const sinWhatsapp = pagos.filter(p => !destinoWA(p.persona?.whatsapp)).map(p => `${p.persona?.nombre ?? ''} ${p.persona?.apellido ?? ''}`.trim())
   sinWhatsapp.forEach(n => logger.warn(`⚠️  Sin WhatsApp para inquilino ${n} — recordatorio no enviado`))
-  const conWhatsapp = pagos.filter(p => p.persona?.whatsapp)
+  const conWhatsapp = pagos.filter(p => destinoWA(p.persona?.whatsapp))
 
   enviandoRecordatorios = true
   ;(async () => {
     for (const p of conWhatsapp) {
       const vence = fechaLarga(p.fechaVencimiento)
       try {
-        await sendTemplate(p.persona!.whatsapp!, 'gutleber_recordatorio_vencimiento', [
+        await sendTemplate(destinoWA(p.persona!.whatsapp)!, 'gutleber_recordatorio_vencimiento', [
           p.persona!.nombre, vence, p.propiedad?.direccion ?? 'su propiedad', formatARS(p.monto),
         ])
         logger.info(`📨 Recordatorio enviado a ${p.persona!.nombre}`)
@@ -235,7 +235,8 @@ export async function recordatorioInquilinoVencimiento(): Promise<{ aEnviar: num
     }
   })().finally(() => { enviandoRecordatorios = false })
 
-  return { aEnviar: conWhatsapp.length, sinWhatsapp }
+  const alNumeroDePrueba = conWhatsapp.filter(p => !p.persona?.whatsapp).map(p => `${p.persona?.nombre ?? ''} ${p.persona?.apellido ?? ''}`.trim())
+  return { aEnviar: conWhatsapp.length, sinWhatsapp, alNumeroDePrueba }
 }
 
 // ─── Día de vencimiento, 8:30: "hoy vence" (o estado de deuda si arrastra meses) ──
@@ -261,7 +262,8 @@ async function avisoVenceHoy() {
 
   for (const pagos of grupos.values()) {
     const persona = pagos[0].persona
-    if (!persona?.whatsapp) { logger.warn(`⚠️  Sin WhatsApp para ${persona?.nombre} — estado de deuda no enviado`); continue }
+    const numInq = destinoWA(persona?.whatsapp)
+    if (!persona || !numInq) { logger.warn(`⚠️  Sin WhatsApp para ${persona?.nombre} — estado de deuda no enviado`); continue }
     let total = 0
     let conMora = false
     for (const p of pagos) {
@@ -277,12 +279,12 @@ async function avisoVenceHoy() {
     const direccion = pagos[0].propiedad?.direccion ?? 'su propiedad'
     try {
       if (soloHoy) {
-        await sendTemplate(persona.whatsapp, 'gutleber_vence_hoy', [persona.nombre, direccion, formatARS(total)])
+        await sendTemplate(numInq, 'gutleber_vence_hoy', [persona.nombre, direccion, formatARS(total)])
       } else {
         const meses = [...new Set(pagos.map((p) => nombreMes(p.fechaVencimiento)))]
         const periodo = (meses.length > 1 ? `${meses.slice(0, -1).join(', ')} y ${meses[meses.length - 1]}` : meses[0]) +
           (conMora ? ' (incluye mora)' : '')
-        await sendTemplate(persona.whatsapp, 'gutleber_estado_deuda', [persona.nombre, formatARS(total), direccion, periodo])
+        await sendTemplate(numInq, 'gutleber_estado_deuda', [persona.nombre, formatARS(total), direccion, periodo])
       }
       logger.info(`📨 Aviso de vencimiento enviado a ${persona.nombre}: ${formatARS(total)}`)
     } catch (err) {
@@ -330,10 +332,11 @@ async function avisarPropietarioMora() {
       })
     )?.persona
 
-    if (propietario?.whatsapp) {
+    const numProp = destinoWA(propietario?.whatsapp)
+    if (propietario && numProp) {
       const mes = nombreMes(p.fechaVencimiento)
       try {
-        await sendTemplate(propietario.whatsapp, 'gutleber_impago_propietario', [
+        await sendTemplate(numProp, 'gutleber_impago_propietario', [
           propietario.nombre, p.propiedad?.direccion ?? 'su propiedad', mes, formatARS(p.monto),
         ])
         logger.info(`📨 Aviso de impago enviado a propietario ${propietario.nombre}`)

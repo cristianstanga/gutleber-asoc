@@ -1470,10 +1470,11 @@ export default function Pagos() {
   const { usuario } = useAuthStore()
   const [avisoRecordatorio, setAvisoRecordatorio] = useState('')
   const enviarRecordatorio = useMutation({
-    mutationFn: () => api.post('/pagos/recordatorio-mes').then(r => r.data as { aEnviar: number; sinWhatsapp: string[] }),
+    mutationFn: () => api.post('/pagos/recordatorio-mes').then(r => r.data as { aEnviar: number; sinWhatsapp: string[]; alNumeroDePrueba?: string[] }),
     onSuccess: (r) => setAvisoRecordatorio(
       `Enviando ${r.aEnviar} recordatorio${r.aEnviar === 1 ? '' : 's'} (tarda unos segundos entre cada uno).` +
-      (r.sinWhatsapp.length ? ` Sin WhatsApp cargado: ${r.sinWhatsapp.join(', ')}.` : ''),
+      (r.sinWhatsapp.length ? ` Sin WhatsApp cargado: ${r.sinWhatsapp.join(', ')}.` : '') +
+      (r.alNumeroDePrueba?.length ? ` Modo prueba — sin WhatsApp cargado, van al número de prueba: ${r.alNumeroDePrueba.join(', ')}.` : ''),
     ),
     onError: (e: any) => setAvisoRecordatorio(e?.response?.data?.error ?? 'No se pudo enviar el recordatorio'),
   })

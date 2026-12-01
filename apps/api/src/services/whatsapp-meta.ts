@@ -77,6 +77,15 @@ async function aplicarProtecciones(body: CuerpoMensaje): Promise<CuerpoMensaje |
   return desviado
 }
 
+/**
+ * Número al que mandar un aviso automático a una persona. En modo prueba, si la persona no tiene
+ * WhatsApp cargado, se manda igual al número de prueba (para poder probar con contratos incompletos).
+ */
+export function destinoWA(numero: string | null | undefined): string | null {
+  if (numero) return numero
+  return process.env.WA_MODO_PRUEBA || null
+}
+
 async function metaPost(endpoint: string, bodyOriginal: object): Promise<Record<string, unknown>> {
   let body: object = bodyOriginal
   if (endpoint === 'messages') {

@@ -16,7 +16,7 @@
  */
 import { prisma, logger } from '../index'
 import { calcularAjusteContrato } from './indices-api'
-import { sendTemplate } from './whatsapp-meta'
+import { sendTemplate, destinoWA } from './whatsapp-meta'
 import { alertarOperadores } from './alertas-operador'
 
 const DIAS_PROPUESTA = 15
@@ -59,13 +59,14 @@ export async function aplicarAjuste(vinculoId: string, porcentaje: number): Prom
   })
 
   let avisado = false
-  if (v.persona.whatsapp && v.indice) {
+  const numInq = destinoWA(v.persona.whatsapp)
+  if (numInq && v.indice) {
     const mesInicio = fechaAjuste.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
     try {
-      await sendTemplate(v.persona.whatsapp, 'gutleber_ajuste_alquiler_v2', [
+      await sendTemplate(numInq, 'gutleber_ajuste_alquiler_v2', [
         v.persona.nombre, v.propiedad.direccion, v.indice, mesInicio, `${meses} meses`, formatARS(nuevoMonto),
       ])
-      avisado = true
+      avisado = !!v.persona.whatsapp
     } catch (err) {
       logger.warn({ err, vinculoId }, '⚠️ No se pudo avisar el ajuste al inquilino por WhatsApp')
     }
