@@ -137,7 +137,7 @@ export default function Propietarios() {
         <BadgeCheck size={28} className="text-petroleo mx-auto mb-3" />
         <h2 className="font-display text-2xl text-petroleo">Respaldo profesional</h2>
         <p className="text-petroleo/80 mt-3 leading-relaxed">
-          Más de diez años de trayectoria en Posadas. Corredora responsable: {EMPRESA.responsable}, Corredora Pública
+          Más de quince años de trayectoria en Posadas. Corredora responsable: {EMPRESA.responsable}, Corredora Pública
           Inmobiliaria ({EMPRESA.matricula}). Los honorarios se informan antes de empezar, sin sorpresas.
         </p>
         <a href={waHref} target="_blank" rel="noopener noreferrer"

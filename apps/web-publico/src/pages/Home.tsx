@@ -56,7 +56,7 @@ export default function Home() {
             Encontrá tu próxima propiedad en Posadas
           </h1>
           <p className="mt-4 text-blancoRoto/85 max-w-xl mx-auto">
-            Más de diez años de trayectoria. Gestión eficiente, transparente y cercana.
+            Más de quince años de trayectoria. Gestión eficiente, transparente y cercana.
           </p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             <Link to="/propiedades" className="bg-blancoRoto text-petroleo font-semibold px-5 py-2.5 rounded-lg hover:brightness-95 transition">
@@ -110,7 +110,7 @@ export default function Home() {
             [String(propiedades.length), 'Propiedades disponibles'],
             [String(enVenta.length), 'En venta'],
             [String(enAlquiler.length), 'En alquiler'],
-            ['+10', 'Años de trayectoria'],
+            ['+15', 'Años de trayectoria'],
           ].map(([n, label]) => (
             <div key={label}>
               <p className="font-display text-3xl text-petroleo">{n}</p>
@@ -181,7 +181,7 @@ export default function Home() {
             <p className="text-xs uppercase tracking-[0.2em] text-petroleo/60 mb-2">Quiénes somos</p>
             <h2 className="font-display text-2xl text-petroleo mb-3">Un equipo con mirada tecnológica y operativa</h2>
             <p className="text-petroleo/80 leading-relaxed">
-              Gutleber & Co. es un grupo dedicado a los bienes raíces en Posadas, con más de diez años de trayectoria.
+              Gutleber & Co. es un grupo dedicado a los bienes raíces en Posadas, con más de quince años de trayectoria.
               Cada alquiler, venta y administración se apoya en procesos ordenados y herramientas propias, para que
               propietarios e inquilinos sepan en todo momento en qué punto está su operación.
             </p>
