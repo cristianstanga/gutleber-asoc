@@ -3,7 +3,7 @@ import type { ReactNode, ErrorInfo } from 'react'
 import { useQueryClient, useQuery } from '@tanstack/react-query'
 import { api } from '../lib/api'
 import { confirmarSiNoSonPanoramicas } from '../lib/checkPanorama'
-import { X, ChevronRight, ChevronLeft, Upload, Trash2, Sparkles, MapPin, Check, Loader2, Video, View, Star } from 'lucide-react'
+import { X, ChevronRight, ChevronLeft, Upload, Trash2, Sparkles, MapPin, Check, Loader2, Video, View, Star, Plus } from 'lucide-react'
 
 const MapPickerLeaflet = lazy(() => import('./MapPickerLeaflet'))
 
@@ -228,10 +228,27 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
   }
 
   // ── Save phase 1 ─────────────────────────────────────────────────────────
+  /** Suma comodidades escritas a mano (una o varias separadas por coma) sin duplicar */
+  const sumarAmenities = (lista: string[], texto: string) => {
+    const nuevas = texto.split(/[,;\n]/).map(t => t.trim()).filter(Boolean)
+    const r = [...lista]
+    for (const n of nuevas) if (!r.some(x => x.toLowerCase() === n.toLowerCase())) r.push(n)
+    return r
+  }
+  function agregarAmenityEscrita() {
+    if (!amenityInput.trim()) return
+    set('amenities', sumarAmenities(form.amenities, amenityInput))
+    setAmenityInput('')
+  }
+
   async function savePhase1() {
     setSaving(true); setSaveError('')
+    // Si quedó texto escrito en "Otra comodidad" sin agregar, se agrega igual
+    const amenities = sumarAmenities(form.amenities, amenityInput)
+    if (amenityInput.trim()) { set('amenities', amenities); setAmenityInput('') }
     const data = {
       ...form,
+      amenities,
       superficie: form.superficie !== '' ? Number(form.superficie) : undefined,
       dormitorios: form.dormitorios !== '' ? Number(form.dormitorios) : undefined,
       banos: form.banos !== '' ? Number(form.banos) : undefined,
@@ -545,15 +562,15 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                   })}
                 </div>
                 <div className="flex gap-2">
-                  <input className={INPUT} value={amenityInput} placeholder="Otra comodidad..."
+                  <input className={INPUT} value={amenityInput} placeholder="Otra comodidad (podés poner varias separadas por coma)"
                     onChange={e => setAmenityInput(e.target.value)}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' && amenityInput.trim()) {
-                        e.preventDefault()
-                        if (!form.amenities.includes(amenityInput.trim())) set('amenities', [...form.amenities, amenityInput.trim()])
-                        setAmenityInput('')
-                      }
+                      if (e.key === 'Enter') { e.preventDefault(); agregarAmenityEscrita() }
                     }} />
+                  <button type="button" onClick={agregarAmenityEscrita} disabled={!amenityInput.trim()}
+                    className="px-3 rounded-xl border border-white/25 text-white/80 hover:border-arena/60 disabled:opacity-40 shrink-0">
+                    <Plus size={14} />
+                  </button>
                 </div>
                 {form.amenities.filter(a => !AMENITIES_SUGERIDAS.includes(a)).length > 0 && (
                   <div className="flex flex-wrap gap-1.5 mt-2">
