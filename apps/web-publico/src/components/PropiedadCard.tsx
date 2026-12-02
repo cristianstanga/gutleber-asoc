@@ -44,6 +44,17 @@ export default function PropiedadCard({ p }: { p: Propiedad }) {
           {!!p.superficie && <span className="flex items-center gap-1"><Ruler size={14} /> {p.superficie} m²</span>}
         </div>
 
+        {p.amenities.length > 0 && (
+          <div className="flex flex-wrap gap-1 mt-1.5">
+            {p.amenities.slice(0, 4).map(a => (
+              <span key={a} className="text-[11px] text-petroleo/70 bg-crema/60 px-2 py-0.5 rounded-full">{a}</span>
+            ))}
+            {p.amenities.length > 4 && (
+              <span className="text-[11px] text-petroleo/50 px-1 py-0.5">+{p.amenities.length - 4} más</span>
+            )}
+          </div>
+        )}
+
         <p className="mt-auto pt-2 font-semibold text-petroleo">{precioPropiedad(p)}</p>
       </div>
     </Link>
