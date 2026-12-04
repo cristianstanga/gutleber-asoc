@@ -55,6 +55,7 @@ interface ProximoAjuste {
 interface CobrosDelMes {
   esperado: number
   cobrado: number
+  extras?: number
   totalCuenta: number
   cobradoCuenta: number
   pendienteCuenta: number
@@ -128,10 +129,10 @@ function CustomTooltip({ active, payload }: { active?: boolean; payload?: Array<
 
 // ─── Donut simple (SVG puro, sin recharts) — para % de cobro ────────────────
 
-function DonutCobro({ cobrado, esperado, cobradoCuenta, totalCuenta }: {
-  cobrado: number; esperado: number; cobradoCuenta: number; totalCuenta: number
+function DonutCobro({ cobrado, esperado, extras = 0, cobradoCuenta, totalCuenta }: {
+  cobrado: number; esperado: number; extras?: number; cobradoCuenta: number; totalCuenta: number
 }) {
-  const pct = esperado > 0 ? Math.round((cobrado / esperado) * 100) : 0
+  const pct = esperado > 0 ? Math.min(100, Math.round((cobrado / esperado) * 100)) : 0
   const r = 42
   const circ = 2 * Math.PI * r
   const dash = (pct / 100) * circ
@@ -152,7 +153,8 @@ function DonutCobro({ cobrado, esperado, cobradoCuenta, totalCuenta }: {
       </svg>
       <div className="text-center">
         <p className="text-xs text-carbon font-semibold">{cobradoCuenta} / {totalCuenta} contratos</p>
-        <p className="text-[10px] text-piedra">{formatARS(cobrado)} de {formatARS(esperado)}</p>
+        <p className="text-[10px] text-piedra">{formatARS(cobrado)} de {formatARS(esperado)} en alquileres</p>
+        {extras > 0 && <p className="text-[10px] text-piedra">+ {formatARS(extras)} en extras (servicios, mora)</p>}
       </div>
     </div>
   )
@@ -320,6 +322,7 @@ export default function Dashboard() {
             <DonutCobro
               cobrado={cobrosDelMes.cobrado}
               esperado={cobrosDelMes.esperado}
+              extras={cobrosDelMes.extras}
               cobradoCuenta={cobrosDelMes.cobradoCuenta}
               totalCuenta={cobrosDelMes.totalCuenta}
             />

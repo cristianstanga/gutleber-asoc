@@ -88,9 +88,10 @@ router.get('/', async (_req, res) => {
       _sum: { monto: true },
       _count: true,
     }),
-    // Cuántos pagos del mes ya están cobrados
-    prisma.pago.count({
+    // Pagos del mes ya cobrados (mismo conjunto que el esperado, para comparar alquiler contra alquiler)
+    prisma.pago.findMany({
       where: { estado: EstadoPago.PAGADO, fechaVencimiento: { gte: inicioMes, lte: finMes } },
+      select: { monto: true, totalConExtras: true, moraMontoFinal: true },
     }),
     prisma.vinculo.count({
       where: {
@@ -188,6 +189,9 @@ router.get('/', async (_req, res) => {
   const totalRecaudadoHoy = sumarPagos(recaudadoHoy)
   const esperadoMesTotal = esperadoMes._sum.monto || 0
   const esperadoMesCuenta = esperadoMes._count || 0
+  // El % de cobro compara solo el alquiler; los extras (servicios, mora) se informan aparte
+  const cobradoAlquileresMes = pagadosMesCuenta.reduce((a, p) => a + p.monto, 0)
+  const extrasCobradosMes = sumarPagos(pagadosMesCuenta) - cobradoAlquileresMes
 
   res.json({
     kpis: {
@@ -199,10 +203,11 @@ router.get('/', async (_req, res) => {
     },
     cobrosDelMes: {
       esperado: esperadoMesTotal,
-      cobrado: totalRecaudadoMes,
+      cobrado: cobradoAlquileresMes,
+      extras: extrasCobradosMes,
       totalCuenta: esperadoMesCuenta,
-      cobradoCuenta: pagadosMesCuenta,
-      pendienteCuenta: esperadoMesCuenta - pagadosMesCuenta,
+      cobradoCuenta: pagadosMesCuenta.length,
+      pendienteCuenta: esperadoMesCuenta - pagadosMesCuenta.length,
     },
     estadosPagos: {
       pendiente: pagosPendientes,
