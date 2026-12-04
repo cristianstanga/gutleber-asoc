@@ -169,10 +169,22 @@ async function generarPagosMensuales() {
 
   let generados = 0
   for (const v of vinculos) {
-    const yaExiste = await prisma.pago.findFirst({ where: { vinculoId: v.id, periodo } })
+    // Ya existe el cobro del mes si coincide el período o si hay un alquiler que vence este mes
+    // (los cargados a mano desde el panel guardan el período como "Diciembre de 2026")
+    const venc = vencimientoDelMes(hoyAR())
+    const inicioMes = new Date(Date.UTC(venc.getUTCFullYear(), venc.getUTCMonth(), 1))
+    const inicioMesSig = new Date(Date.UTC(venc.getUTCFullYear(), venc.getUTCMonth() + 1, 1))
+    const yaExiste = await prisma.pago.findFirst({
+      where: {
+        vinculoId: v.id,
+        OR: [
+          { periodo },
+          { tipo: TipoPago.ALQUILER, fechaVencimiento: { gte: inicioMes, lt: inicioMesSig } },
+        ],
+      },
+    })
     if (yaExiste) continue
 
-    const venc = vencimientoDelMes(hoyAR())
     await prisma.pago.create({
       data: {
         tipo: TipoPago.ALQUILER,
