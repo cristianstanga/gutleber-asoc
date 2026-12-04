@@ -88,6 +88,12 @@ export default function AjusteIndices() {
     setPctContrato(Object.fromEntries(preview.contratos.map((c) => [c.vinculoId, c.porcentajeSugerido != null ? String(c.porcentajeSugerido) : ''])))
   }, [preview])
 
+  const saltarAjuste = useMutation({
+    mutationFn: (vinculoId: string) => api.patch(`/vinculos/${vinculoId}/saltar-ajuste`),
+    onSuccess: () => { qc.invalidateQueries() },
+    onError: (e: any) => alert(e?.response?.data?.error ?? 'No se pudo actualizar la fecha'),
+  })
+
   const aplicar = useMutation({
     mutationFn: ({ indice, porcentajes }: { indice: Indice; porcentajes: Record<string, number> }) =>
       api.post(`/indices/${indice}/ajustar`, { porcentajes }),
@@ -315,6 +321,15 @@ export default function AjusteIndices() {
                                   </td>
                                   <td className="px-4 py-2.5 text-xs text-arena hidden lg:table-cell">
                                     {c.proximaActualizacion ? formatFecha(c.proximaActualizacion) : '—'}
+                                    {c.proximaActualizacion && new Date(c.proximaActualizacion) < new Date() && (
+                                      <button
+                                        onClick={() => {
+                                          if (confirm('¿Este ajuste ya se hizo por fuera del sistema y el monto actual está bien?\n\nSe pasa la fecha al próximo ajuste que corresponda, sin cambiar el monto.')) saltarAjuste.mutate(c.vinculoId)
+                                        }}
+                                        className="block mt-1 text-[11px] text-carbon underline hover:no-underline">
+                                        Ya estaba ajustado → próxima fecha
+                                      </button>
+                                    )}
                                   </td>
                                 </tr>
                               ))}

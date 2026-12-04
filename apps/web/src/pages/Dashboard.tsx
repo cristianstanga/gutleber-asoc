@@ -481,7 +481,7 @@ export default function Dashboard() {
                   <div className="flex items-center gap-2 ml-3 flex-shrink-0">
                     <div className="text-right">
                       <p className={`text-sm font-bold ${(a.diasParaAjuste ?? 0) < 0 ? 'text-red-600' : (a.diasParaAjuste ?? 0) <= 7 ? 'text-amber-600' : 'text-carbon'}`}>
-                        {a.diasParaAjuste !== null && a.diasParaAjuste < 0 ? `Vencido ${Math.abs(a.diasParaAjuste)}d` : `${a.diasParaAjuste}d`}
+                        {a.diasParaAjuste !== null && a.diasParaAjuste < 0 ? `Atrasado ${Math.abs(a.diasParaAjuste)} d` : `${a.diasParaAjuste}d`}
                       </p>
                       <p className="text-[10px] text-piedra">{formatFecha(a.proximaActualizacion)}</p>
                     </div>

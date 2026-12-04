@@ -140,6 +140,22 @@ router.put('/:id', async (req, res) => {
   res.json(vinculo)
 })
 
+// El ajuste de la fecha pactada ya se hizo por fuera del sistema (el monto actual está bien):
+// se mueve la fecha del próximo ajuste a la siguiente que corresponda, sin tocar el monto.
+router.patch('/:id/saltar-ajuste', async (req, res) => {
+  const v = await prisma.vinculo.findUnique({ where: { id: req.params.id } })
+  if (!v?.proximaActualizacion) return res.status(400).json({ error: 'El contrato no tiene fecha de ajuste' })
+  const hoy = hoyAR()
+  const meses = v.periodicidad || 4
+  const prox = new Date(v.proximaActualizacion)
+  if (prox >= hoy) return res.status(400).json({ error: 'El ajuste todavía no está atrasado' })
+  while (prox < hoy) prox.setUTCMonth(prox.getUTCMonth() + meses)
+  const actualizado = await prisma.vinculo.update({ where: { id: v.id }, data: { proximaActualizacion: prox } })
+  // Propuestas viejas de ese contrato quedan sin efecto
+  await prisma.propuestaAjuste.updateMany({ where: { vinculoId: v.id, estado: 'PENDIENTE' }, data: { estado: 'ANULADA' } })
+  res.json(actualizado)
+})
+
 router.patch('/:id/cerrar', async (req, res) => {
   const { fechaFin } = req.body
   const vinculo = await prisma.vinculo.update({
