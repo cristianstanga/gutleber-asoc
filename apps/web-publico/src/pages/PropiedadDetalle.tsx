@@ -43,9 +43,9 @@ export default function PropiedadDetalle() {
         <Link to="/" className="hover:underline">Inicio</Link> / <Link to="/propiedades" className="hover:underline">Propiedades</Link> / {titulo}
       </nav>
 
-      <div className="grid lg:grid-cols-3 gap-8">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
         {/* Columna principal */}
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 min-w-0">
           {(prop.videos.length > 0 || prop.tours360.length > 0) && (
             <div className="flex gap-2 mb-3">
               <button
@@ -192,7 +192,7 @@ export default function PropiedadDetalle() {
         </div>
 
         {/* Sidebar */}
-        <aside>
+        <aside className="min-w-0">
           <div className="bg-white border border-crema rounded-xl p-5 sticky top-24">
             <p className="text-2xl font-display text-petroleo">{precioPropiedad(prop)}</p>
             <a
