@@ -119,18 +119,21 @@ const TOOLS: Anthropic.Tool[] = [
   },
 ]
 
-// ── Visitas: día de lunes a viernes, desde hoy hasta 7 días; franja mañana o tarde ──
-const FRANJAS: Record<string, string> = { 'mañana': 'por la mañana (8:30 a 11:30)', 'tarde': 'por la tarde (16 a 18)' }
+// ── Visitas: uno de los próximos 3 días hábiles (lunes a viernes) + mañana o tarde.
+//    El equipo le escribe enseguida con la propuesta de horario. ──
+const DIAS_HABILES_VISITA = 3
+const FRANJAS: Record<string, string> = { 'mañana': 'por la mañana', 'tarde': 'por la tarde' }
 
 function hoyARDia(): Date {
   const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()).split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d))
 }
-/** Días hábiles (lun a vie) desde hoy hasta 7 días */
+/** Los próximos 3 días hábiles (lun a vie). Hoy cuenta solo si es hábil y todavía es temprano (antes de las 15). */
 function diasParaVisitas(): Date[] {
   const hoy = hoyARDia()
+  const horaAR = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', hour12: false }).format(new Date()))
   const dias: Date[] = []
-  for (let i = 0; i <= 7; i++) {
+  for (let i = horaAR < 15 ? 0 : 1; dias.length < DIAS_HABILES_VISITA && i < 10; i++) {
     const d = new Date(hoy.getTime() + i * 86_400_000)
     if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) dias.push(d)
   }
@@ -145,7 +148,7 @@ function validarDiaVisita(dia: unknown, franja: unknown): { fecha: Date; franja:
   if (!m) return 'El día tiene que venir en formato YYYY-MM-DD, de la lista DÍAS PARA VISITAS.'
   const fecha = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
   if (fecha.getUTCDay() === 0 || fecha.getUTCDay() === 6) return 'Ese día es fin de semana: las visitas son solo de lunes a viernes. Ofrecé un día hábil de la lista.'
-  if (!diasParaVisitas().some((d) => d.getTime() === fecha.getTime())) return 'Ese día está fuera del rango (desde hoy hasta 7 días). Ofrecé un día de la lista DÍAS PARA VISITAS.'
+  if (!diasParaVisitas().some((d) => d.getTime() === fecha.getTime())) return 'Ese día está fuera del rango (solo los próximos 3 días hábiles). Ofrecé un día de la lista DÍAS PARA VISITAS.'
   return { fecha, franja: f }
 }
 
@@ -221,11 +224,11 @@ async function ejecutarHerramienta(
     alertarVisita({
       nombre: visita.nombreContacto,
       direccion: visita.propiedad?.direccion ?? 'la propiedad',
-      diaHorario: `CAMBIO al ${pedido}. Confirmá el horario en Visitas`,
+      diaHorario: `CAMBIO al ${pedido}. Escribile con la propuesta de horario y confirmala en Visitas`,
       conversacionId,
     }).catch(() => {})
-    sendText(numeroDestino, `Hola, ${visita.nombreContacto}. Recibimos tu pedido de cambio para el ${pedido}. Cintia te confirma el horario exacto a la brevedad. — Gutleber & Co.`).catch(() => {})
-    return 'Cambio registrado. Ya se le avisó al interesado que Cintia confirma el horario exacto. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Cintia te confirma el horario en breve."'
+    sendText(numeroDestino, `Hola, ${visita.nombreContacto}. Anotamos el cambio para el ${pedido}. Enseguida te escribimos con la propuesta de horario. — Gutleber & Co.`).catch(() => {})
+    return 'Cambio registrado. Ya se le avisó al interesado que enseguida le escriben con la propuesta de horario. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Enseguida te escribimos."'
   }
 
   if (nombre === 'registrar_visita') {
@@ -248,12 +251,12 @@ async function ejecutarHerramienta(
     alertarVisita({
       nombre: nombreLead,
       direccion: prop?.direccion ?? String(input.direccion || ''),
-      diaHorario: `${pedido}. Confirmá el horario en Visitas`,
+      diaHorario: `${pedido}. Escribile con la propuesta de horario y confirmala en Visitas`,
       conversacionId,
     }).catch(() => {})
 
-    sendText(numeroDestino, `Hola, ${nombreLead}. Recibimos tu pedido de visita para el ${pedido}. Cintia te confirma el horario exacto a la brevedad. — Gutleber & Co.`).catch(() => {})
-    return 'Pedido de visita registrado. Ya se le avisó al interesado que Cintia confirma el horario exacto. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Cintia te confirma el horario en breve."'
+    sendText(numeroDestino, `Hola, ${nombreLead}. Recibimos tu pedido de visita para el ${pedido}. Enseguida te escribimos con la propuesta de horario. — Gutleber & Co.`).catch(() => {})
+    return 'Pedido de visita registrado. Ya se le avisó al interesado que enseguida le escriben con la propuesta de horario. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Enseguida te escribimos."'
   }
 
   return 'Herramienta desconocida.'
@@ -320,7 +323,7 @@ ${requisitos}` : ''
       hour: '2-digit', minute: '2-digit', timeZone: 'America/Argentina/Buenos_Aires',
     })
 
-    // Días posibles para visitas (lunes a viernes, desde hoy hasta 7 días)
+    // Días posibles para visitas (los próximos 3 días hábiles)
     const diasVisitaTexto = diasParaVisitas()
       .map((d) => `- ${labelDiaVisita(d)} → ${d.toISOString().slice(0, 10)}`)
       .join('\n')
@@ -336,7 +339,7 @@ ${requisitosAlquiler}
 HORARIOS DE ATENCIÓN DE LA INMOBILIARIA:
 ${horarios}
 
-DÍAS PARA VISITAS (solo lunes a viernes, desde hoy hasta 7 días; formato interno YYYY-MM-DD):
+DÍAS PARA VISITAS (los próximos 3 días hábiles, lunes a viernes; formato interno YYYY-MM-DD):
 ${diasVisitaTexto}
 
 CÓMO CALIFICAR AL INTERESADO (en orden, sin bombardear con preguntas):
@@ -346,14 +349,14 @@ CÓMO CALIFICAR AL INTERESADO (en orden, sin bombardear con preguntas):
 4. Su nombre, para que el asesor pueda contactarlo
 
 CÓMO MANEJAR VISITAS:
-1. Las visitas son SOLO de lunes a viernes. Nunca ofrezcas sábado ni domingo; si el interesado los pide, explicale con amabilidad que las visitas se coordinan de lunes a viernes y ofrecé un día hábil.
-2. No ofrezcas horarios exactos. Preguntá qué día le queda bien (de la lista DÍAS PARA VISITAS) y si prefiere por la mañana (8:30 a 11:30) o por la tarde (16 a 18). Si le da lo mismo, proponé la mañana.
+1. Las visitas son SOLO de lunes a viernes y dentro de los próximos 3 días hábiles (la lista DÍAS PARA VISITAS). Nunca ofrezcas sábado, domingo ni un día fuera de la lista; si lo pide, explicale con amabilidad y ofrecé un día de la lista.
+2. No ofrezcas ni confirmes horarios. Preguntá qué día de la lista le queda bien y si prefiere por la mañana o por la tarde. Si le da lo mismo, anotá la mañana. El equipo le escribe enseguida con la propuesta de horario.
 3. Pedí el nombre si todavía no lo tenés.
 4. Con la propiedad, el día, la franja y el nombre, usá registrar_visita (dia en formato YYYY-MM-DD de la lista).
-5. Aclarale que el horario exacto lo confirma Cintia. El sistema ya le mandó al interesado el aviso de recepción: respondé con UNA sola frase corta. Ejemplo: "¡Listo, [nombre]! Cintia te confirma el horario en breve."
+5. El sistema ya le mandó al interesado el aviso de recepción: respondé con UNA sola frase corta. Ejemplo: "¡Listo, [nombre]! Enseguida te escribimos con la propuesta de horario."
 
 REPROGRAMAR VISITA:
-Si el interesado quiere cambiar una visita ya pedida, preguntá el nuevo día y la franja con las mismas reglas y usá reprogramar_visita (no registrar_visita). Después respondé con UNA sola frase corta, ej: "¡Listo, [nombre]! Cintia te confirma el nuevo horario en breve."
+Si el interesado quiere cambiar una visita ya pedida, preguntá el nuevo día y la franja con las mismas reglas y usá reprogramar_visita (no registrar_visita). Después respondé con UNA sola frase corta, ej: "¡Listo, [nombre]! Enseguida te escribimos."
 
 FOTOS:
 Si el interesado pide ver fotos o imágenes de una propiedad, usá la herramienta enviar_fotos con la dirección correspondiente. No digas que vas a mandar las fotos hasta haber usado la herramienta.

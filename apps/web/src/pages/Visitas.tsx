@@ -221,7 +221,7 @@ export default function Visitas() {
                     {v.fechaSolicitada && v.franja && (
                       <p className="text-xs text-blue-700 font-semibold mt-0.5">
                         ★ Prefiere: {new Date(v.fechaSolicitada.slice(0, 10) + 'T12:00:00').toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' })}
-                        {' '}por la {v.franja} ({v.franja === 'tarde' ? '16 a 18' : '8:30 a 11:30'})
+                        {' '}por la {v.franja}
                       </p>
                     )}
                     {v.fechaConfirmada && (
