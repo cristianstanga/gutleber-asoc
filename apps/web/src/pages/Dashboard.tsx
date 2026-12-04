@@ -100,6 +100,7 @@ interface ResultadoBusqueda {
   vinculoId: string
   nombre: string
   propiedad: string
+  propietario?: string | null
   alquiler: number
   pagoUrgente?: { id: string; estado: string; monto: number; fechaVencimiento: string } | null
 }
@@ -225,6 +226,7 @@ function BuscadorRapido() {
               <div className="min-w-0">
                 <p className="font-semibold text-carbon text-sm truncate">{r.nombre}</p>
                 <p className="text-xs text-piedra truncate">{r.propiedad} · {formatARS(r.alquiler)}/mes</p>
+                {r.propietario && <p className="text-[11px] text-piedra/80 truncate">Propietario: {r.propietario}</p>}
                 {r.pagoUrgente && (
                   <span className={`text-[10px] mt-0.5 inline-block ${estadoBadge[r.pagoUrgente.estado]}`}>
                     {estadoLabel[r.pagoUrgente.estado]} — {formatARS(r.pagoUrgente.monto)}

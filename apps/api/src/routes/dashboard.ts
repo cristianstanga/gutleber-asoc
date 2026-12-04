@@ -9,20 +9,27 @@ const router = Router()
 router.get('/buscar', async (req, res) => {
   const q = ((req.query.q as string) || '').trim()
   if (q.length < 2) return res.json([])
+  // También sin tildes ("Moritán" encuentra "Moritan") y por propietario de la propiedad
+  const sinTilde = q.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  const terminos = [...new Set([q, sinTilde])]
+  const contiene = (t: string) => ({ contains: t, mode: 'insensitive' as const })
 
   const vinculos = await prisma.vinculo.findMany({
     where: {
       activo: true,
       tipo: 'ALQUILER',
-      OR: [
-        { persona: { nombre: { contains: q, mode: 'insensitive' } } },
-        { persona: { apellido: { contains: q, mode: 'insensitive' } } },
-        { propiedad: { direccion: { contains: q, mode: 'insensitive' } } },
-      ],
+      OR: terminos.flatMap(t => [
+        { persona: { nombre: contiene(t) } },
+        { persona: { apellido: contiene(t) } },
+        { propiedad: { direccion: contiene(t) } },
+        { propiedad: { propietario: { nombre: contiene(t) } } },
+        { propiedad: { propietario: { apellido: contiene(t) } } },
+        { propiedad: { vinculos: { some: { tipo: 'ADMINISTRACION' as const, activo: true, persona: { OR: [{ nombre: contiene(t) }, { apellido: contiene(t) }] } } } } },
+      ]),
     },
     include: {
       persona: true,
-      propiedad: true,
+      propiedad: { include: { propietario: true } },
       pagos: {
         where: { estado: { in: [EstadoPago.PENDIENTE, EstadoPago.VENCIDO, EstadoPago.MORA] } },
         select: { id: true, estado: true, monto: true, fechaVencimiento: true },
@@ -37,6 +44,7 @@ router.get('/buscar', async (req, res) => {
     vinculoId: v.id,
     nombre: `${v.persona.nombre} ${v.persona.apellido}`,
     propiedad: v.propiedad.direccion,
+    propietario: v.propiedad.propietario ? `${v.propiedad.propietario.nombre} ${v.propiedad.propietario.apellido ?? ''}`.trim() : null,
     alquiler: v.alquilerActual ?? v.alquilerInicial ?? 0,
     pagoUrgente: v.pagos[0] ?? null,
   })))

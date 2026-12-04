@@ -7,7 +7,7 @@ import {
   DatosRecibo, DatosLiquidacion, ConceptoExtra,
 } from '../services/pdf'
 import { recordatorioInquilinoVencimiento } from '../services/cron'
-import { sendText as sendMetaText, sendTemplate, sendPDF } from '../services/whatsapp-meta'
+import { sendText as sendMetaText, sendTemplate, sendPDF, destinoWA } from '../services/whatsapp-meta'
 
 const router = Router()
 
@@ -302,10 +302,10 @@ router.patch('/:id/marcar-pagado', async (req, res) => {
 
     if (!propietarioPersona) {
       logger.warn({ propiedadId: pago.propiedadId }, '⚠️ WA pago_cobrado: sin propietario asociado a la propiedad')
-    } else if (!propietarioPersona.whatsapp) {
+    } else if (!destinoWA(propietarioPersona.whatsapp)) {
       logger.warn({ personaId: propietarioPersona.id }, '⚠️ WA pago_cobrado: propietario sin WhatsApp cargado')
     } else {
-      const tel = propietarioPersona.whatsapp
+      const tel = destinoWA(propietarioPersona.whatsapp)!
       const nombre = propietarioPersona.nombre
       const montoTotal = pago.monto  // alquiler base — sin extras que quedan en la inmobiliaria
       const fmt = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
@@ -362,10 +362,10 @@ router.patch('/:id/pagar-propietario', async (req, res) => {
 
     if (!propietarioPersona) {
       logger.warn({ propiedadId: pago.propiedadId }, '⚠️ WA transferencia: sin propietario asociado a la propiedad')
-    } else if (!propietarioPersona.whatsapp) {
+    } else if (!destinoWA(propietarioPersona.whatsapp)) {
       logger.warn({ personaId: propietarioPersona.id }, '⚠️ WA transferencia: propietario sin WhatsApp cargado')
     } else {
-      const tel = propietarioPersona.whatsapp
+      const tel = destinoWA(propietarioPersona.whatsapp)!
       const honorariosPct = pago.vinculo?.honorariosPct ?? 8
       const honorarios = pago.honorariosAplicados ?? Math.round(pago.monto * honorariosPct / 100)
       const totalTransferir = pago.montoPropietario ?? (() => {
@@ -594,7 +594,8 @@ router.post('/:id/enviar-whatsapp', async (req, res) => {
     include: { persona: true, propiedad: true },
   })
   if (!pago) return res.status(404).json({ error: 'Pago no encontrado' })
-  if (!pago.persona?.whatsapp) return res.status(400).json({ error: 'El inquilino no tiene WhatsApp registrado' })
+  const telInq = destinoWA(pago.persona?.whatsapp)
+  if (!telInq) return res.status(400).json({ error: 'El inquilino no tiene WhatsApp registrado' })
 
   const datos = await buildDatosRecibo(req.params.id)
   if (!datos) return res.status(400).json({ error: 'No se pudieron obtener los datos del recibo' })
@@ -602,15 +603,15 @@ router.post('/:id/enviar-whatsapp', async (req, res) => {
   try {
     const buffer = await generarReciboPDF(datos)
     const fmt = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
-    const nombre = pago.persona.nombre
+    const nombre = pago.persona?.nombre ?? ''
     const periodo = pago.periodo || datos.mes || ''
     const monto = fmt(datos.totalRecibo)
     const dir = pago.propiedad?.direccion || ''
     const filename = `Recibo_${nombre}_${periodo}.pdf`.replace(/\s+/g, '_')
 
-    await sendTemplate(pago.persona.whatsapp, 'gutleber_recibo', [nombre, periodo, monto, dir])
+    await sendTemplate(telInq, 'gutleber_recibo', [nombre, periodo, monto, dir])
     try {
-      await sendPDF(pago.persona.whatsapp, buffer, filename)
+      await sendPDF(telInq, buffer, filename)
     } catch (err) {
       logger.warn({ err }, '⚠️ No se pudo adjuntar el PDF del recibo (puede ser ventana de 24hs)')
     }
