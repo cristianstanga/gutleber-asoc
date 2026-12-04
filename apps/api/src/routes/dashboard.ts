@@ -195,8 +195,21 @@ router.get('/', async (_req, res) => {
 
   const totalRecaudadoMes = sumarPagos(recaudadoMes)
   const totalRecaudadoHoy = sumarPagos(recaudadoHoy)
-  const esperadoMesTotal = esperadoMes._sum.monto || 0
-  const esperadoMesCuenta = esperadoMes._count || 0
+  // Esperado del mes = un alquiler por cada contrato vigente (aunque su cobro del mes todavía no se
+  // haya creado): el monto del cobro si existe, si no el alquiler actual del contrato.
+  const contratosVigentes = await prisma.vinculo.findMany({
+    where: { activo: true, tipo: 'ALQUILER', fechaInicio: { lte: finMes } },
+    select: {
+      alquilerActual: true, alquilerInicial: true,
+      pagos: {
+        where: { tipo: 'ALQUILER', fechaVencimiento: { gte: inicioMes, lte: finMes }, estado: { not: EstadoPago.ANULADO } },
+        select: { monto: true }, take: 1,
+      },
+    },
+  })
+  const esperadoMesTotal = contratosVigentes.reduce((a, v) => a + (v.pagos[0]?.monto ?? v.alquilerActual ?? v.alquilerInicial ?? 0), 0)
+    || (esperadoMes._sum.monto || 0)
+  const esperadoMesCuenta = contratosVigentes.length || (esperadoMes._count || 0)
   // El % de cobro compara solo el alquiler; los extras (servicios, mora) se informan aparte
   const cobradoAlquileresMes = pagadosMesCuenta.reduce((a, p) => a + p.monto, 0)
   const extrasCobradosMes = sumarPagos(pagadosMesCuenta) - cobradoAlquileresMes
