@@ -353,7 +353,7 @@ function dibujarLiquidacion(
   // Alquiler base
   doc.rect(M, y, W, 14).fill(WHITE)
   doc.rect(M, y, W, 14).stroke(ARENA)
-  doc.fillColor(CARBON).font('Helvetica').fontSize(8.5).text(`Alquiler base — ${d.mes}`, DX, y + 3, { width: DW })
+  doc.fillColor(CARBON).font('Helvetica').fontSize(8.5).text(`Alquiler — ${d.mes}`, DX, y + 3, { width: DW })
   doc.fillColor(CARBON).font('Helvetica-Bold').fontSize(8.5).text(formatARS(alquilerBase), AX, y + 3, { width: AW, align: 'right' })
   y += 14
 

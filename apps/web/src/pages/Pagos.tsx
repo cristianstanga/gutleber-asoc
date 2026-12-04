@@ -248,7 +248,7 @@ function ModalCobro({ pago, vinculo, onClose, onCobrado }: ModalCobroProps) {
               <span className="text-sm font-medium text-carbon">{vinculo.persona.nombre} {vinculo.persona.apellido}</span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-piedra">Alquiler base</span>
+              <span className="text-xs text-piedra">Alquiler del mes</span>
               <span className="font-display text-lg text-carbon">{formatARS(pago.monto)}</span>
             </div>
           </div>
@@ -325,9 +325,9 @@ function ModalCobro({ pago, vinculo, onClose, onCobrado }: ModalCobroProps) {
               <p className="text-xs font-semibold text-piedra uppercase tracking-wide">Vista previa del recibo</p>
             </div>
             <div className="divide-y divide-crema">
-              {/* Alquiler base */}
+              {/* Alquiler del mes */}
               <div className="flex justify-between items-center px-4 py-3">
-                <span className="text-sm text-carbon">Alquiler base</span>
+                <span className="text-sm text-carbon">Alquiler del mes</span>
                 <span className="text-sm font-semibold text-carbon">{formatARS(pago.monto)}</span>
               </div>
               {/* Conceptos con color */}
@@ -486,7 +486,7 @@ function ModalNuevoPago({ vinculo, onClose, onCreated }: ModalNuevoPagoProps) {
 
           {/* Monto base */}
           <div>
-            <label className="form-label">Alquiler base (ARS)</label>
+            <label className="form-label">Alquiler del mes (ARS)</label>
             <input
               type="number"
               className="form-input"
@@ -686,7 +686,7 @@ function ModalLiquidacion({ pago, vinculo, onClose, onSuccess }: ModalLiquidacio
             <p className="text-xs font-semibold text-piedra uppercase tracking-wide mb-2">Cobrado al inquilino</p>
             <div className="border border-arena rounded-xl overflow-hidden">
               <div className="flex justify-between items-center px-4 py-3 border-b border-crema">
-                <span className="text-sm text-carbon">Alquiler base</span>
+                <span className="text-sm text-carbon">Alquiler del mes</span>
                 <span className="text-sm font-semibold text-carbon">{formatARS(pago.monto)}</span>
               </div>
               {(pago.conceptosExtra || []).map((c, i) => {
@@ -819,7 +819,7 @@ function ModalLiquidacion({ pago, vinculo, onClose, onSuccess }: ModalLiquidacio
           {/* Resumen de cálculo */}
           <div className="border border-arena rounded-xl overflow-hidden text-sm">
             <div className="flex justify-between px-4 py-2.5 border-b border-crema">
-              <span className="text-piedra">Alquiler base</span>
+              <span className="text-piedra">Alquiler del mes</span>
               <span className="font-semibold text-carbon">{formatARS(pago.monto)}</span>
             </div>
             {totalGastos > 0 && (
@@ -906,9 +906,9 @@ function ModalConfirmarTransferencia({ pago, vinculo, onClose, onConfirmar, isPe
         <div className="px-6 py-5 space-y-4">
           {/* Desglose */}
           <div className="border border-arena rounded-xl overflow-hidden text-sm">
-            {/* Alquiler base */}
+            {/* Alquiler del mes */}
             <div className="flex justify-between items-center px-4 py-3 border-b border-crema">
-              <span className="text-piedra">Alquiler base</span>
+              <span className="text-piedra">Alquiler del mes</span>
               <span className="font-semibold text-carbon">{formatARS(pago.monto)}</span>
             </div>
             {/* Honorarios solo sobre el alquiler */}

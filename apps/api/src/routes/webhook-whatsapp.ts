@@ -290,7 +290,7 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
       const moraBase = Math.round(pago.monto * dias / 100)
       const moraNegociada = pago.moraMontoFinal
       respuesta += `⚠️ *En mora*\n`
-      respuesta += `Alquiler base: ${fmt(pago.monto)}\n`
+      respuesta += `Alquiler del mes: ${fmt(pago.monto)}\n`
       if (moraNegociada != null) {
         respuesta += `Mora acordada: ${fmt(moraNegociada)}\n`
         respuesta += `*Total a regularizar: ${fmt(pago.monto + moraNegociada)}*`
