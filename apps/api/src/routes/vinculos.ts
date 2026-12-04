@@ -58,6 +58,11 @@ router.get('/:id', async (req, res) => {
 router.post('/', async (req, res) => {
   const { propiedadId, personaId, tipo, fechaInicio, duracionMeses, alquilerInicial, indice, periodicidad, honorariosPct, administrado, notas } = req.body
 
+  if (tipo === 'ALQUILER') {
+    const vigente = await prisma.vinculo.findFirst({ where: { propiedadId, tipo: 'ALQUILER', activo: true }, include: { persona: true } })
+    if (vigente) return res.status(400).json({ error: `Esta propiedad ya tiene un contrato de alquiler vigente (${vigente.persona.nombre} ${vigente.persona.apellido ?? ''}). Finalizalo antes de crear uno nuevo.` })
+  }
+
   const alquilerActual = alquilerInicial
   const inicio = new Date(fechaInicio)
 

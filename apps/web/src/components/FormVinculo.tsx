@@ -10,6 +10,8 @@ interface Propiedad {
   tipo: string
   enAlquiler: boolean
   administrada: boolean
+  enVenta?: boolean
+  vinculos?: { tipo: string; activo?: boolean }[]
   alquilerBase?: number | null
   indiceActual?: string | null
   propietario?: Propietario | null
@@ -109,8 +111,13 @@ export default function FormVinculo({ onClose }: Props) {
     })
   }
 
+  // Alquiler: solo propiedades publicadas para alquilar y sin un contrato de alquiler vigente.
+  // Venta: solo las que están en venta.
+  const tieneAlquilerActivo = (p: Propiedad) => (p.vinculos ?? []).some(v => v.tipo === 'ALQUILER' && v.activo !== false)
   const propiedadesFiltradas = propiedades.filter((p) =>
-    tipoVinculo === 'ALQUILER' ? (p.enAlquiler || p.administrada) : true
+    tipoVinculo === 'ALQUILER' ? (p.enAlquiler && !tieneAlquilerActivo(p)) :
+    tipoVinculo === 'VENTA' ? !!p.enVenta :
+    true
   )
 
   const personasFiltradas = personas.filter((p) =>
@@ -183,7 +190,9 @@ export default function FormVinculo({ onClose }: Props) {
             </select>
             {propiedadesFiltradas.length === 0 && (
               <p className="text-xs text-amber-600 mt-1 flex items-center gap-1">
-                <AlertCircle size={12} /> No hay propiedades disponibles para este tipo.
+                <AlertCircle size={12} /> {tipoVinculo === 'ALQUILER'
+                  ? 'No hay propiedades libres para alquilar (tienen que estar marcadas en alquiler y sin contrato vigente).'
+                  : 'No hay propiedades disponibles para este tipo.'}
               </p>
             )}
 
