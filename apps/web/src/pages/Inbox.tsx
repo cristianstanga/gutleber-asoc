@@ -66,7 +66,7 @@ function formatHora(fecha: string) {
   const hoy = new Date()
   const esHoy = d.toDateString() === hoy.toDateString()
   if (esHoy) return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
-  return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
+  return `${d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`
 }
 
 // ─── Componente ───────────────────────────────────────────────────────────────
