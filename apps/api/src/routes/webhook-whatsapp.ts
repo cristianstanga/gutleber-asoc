@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
 import { sendText } from '../services/whatsapp-meta'
+import { alertarOperadores } from '../services/alertas-operador'
 import { EtapaConversacion, type Persona } from '@prisma/client'
 
 const router = Router()
@@ -104,12 +105,31 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
     },
   })
 
-  if (!texto || texto === '[media]') return
+  const quien = persona ? `${persona.nombre} ${persona.apellido ?? ''}`.trim() : (pushName || from)
+
+  // Foto, audio, documento, ubicación, sticker: el agente solo lee texto → acuse de recibo y aviso a Cintia
+  if (!texto || texto === '[media]') {
+    const tipo = String(msg.type ?? 'archivo')
+    if (tipo === 'reaction' || tipo === 'sticker') return // un 👍 o un sticker no necesitan respuesta ni aviso
+    const nombreTipo: Record<string, string> = { image: 'una foto', audio: 'un audio', video: 'un video', document: 'un documento', location: 'una ubicación', sticker: 'un sticker' }
+    alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'} por WhatsApp. Revisalo en el CRM`).catch(() => {})
+    if (conv.agenteActivo) {
+      const r = 'Recibimos tu mensaje 🙌 Por este medio leemos solo texto, así que en breve te responde una persona del equipo. Si querés, también podés escribirnos tu consulta. — Gutleber & Co.'
+      await sendText(from, r).then(() => saveOutgoing(conv!.id, from, r)).catch(err => logger.error({ err }, '❌ Acuse de media'))
+    }
+    return
+  }
 
   // Si el agente está desactivado (operador tomó el control), no responder automáticamente
   if (!conv.agenteActivo) {
     logger.info(`🔇 Agente pausado para ${from} — mensaje en inbox sin respuesta automática`)
     return
+  }
+
+  // Alguien que vuelve a escribir después de quedar "Inactivo" (o un prospecto marcado "Cliente"):
+  // se reabre la consulta para que el agente lo atienda
+  if (conv.etapa === EtapaConversacion.INACTIVO || (conv.etapa === EtapaConversacion.CLIENTE && !persona)) {
+    conv = await prisma.conversacion.update({ where: { id: conv.id }, data: { etapa: EtapaConversacion.CONSULTANDO } })
   }
 
   // Propietarios e inquilinos también pueden ser clientes: si preguntan por una propiedad

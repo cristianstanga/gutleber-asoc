@@ -2,7 +2,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { prisma, logger } from '../index'
 import { sendText, sendImageUrl } from './whatsapp-meta'
 import { EtapaConversacion } from '@prisma/client'
-import { alertarVisita, alertarRedFlag } from './alertas-operador'
+import { alertarVisita, alertarRedFlag, alertarOperadores } from './alertas-operador'
 import { crearEventoVisita, cancelarEventoVisita } from './google-calendar'
 import { CLAVES_CONFIG } from '../routes/config'
 
@@ -495,5 +495,10 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
     }
   } catch (err) {
     logger.error({ err }, '❌ Error en agente IA')
+    // Nunca dejar a alguien sin respuesta: acuse al cliente y aviso a Cintia
+    const disculpa = 'Gracias por escribirnos 🙌 En breve te responde una persona del equipo. — Gutleber & Co.'
+    sendText(numeroDestino, disculpa).catch(() => {})
+    prisma.inboxItem.create({ data: { canal: 'WHATSAPP', mensaje: disculpa, tipo: 'SALIENTE', numero: numeroDestino, conversacionId, leido: true } }).catch(() => {})
+    alertarOperadores(`el agente no pudo responder a ${numeroDestino}. Respondele desde el CRM`).catch(() => {})
   }
 }
