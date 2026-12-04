@@ -36,7 +36,7 @@ const TZ = { timezone: 'America/Argentina/Buenos_Aires' }
 // Las fechas de vencimiento se guardan como "día calendario" (medianoche UTC).
 
 /** Fecha de hoy en Argentina como día calendario (medianoche UTC) */
-function hoyAR(): Date {
+export function hoyAR(): Date {
   const [y, m, d] = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })
     .format(new Date()).split('-').map(Number)
   return new Date(Date.UTC(y, m - 1, d))
