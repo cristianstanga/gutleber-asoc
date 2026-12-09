@@ -19,7 +19,7 @@ export default function Layout() {
   const [menuAbierto, setMenuAbierto] = useState(false)
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
 
-  const whatsapp = config?.contacto_whatsapp || '5493765410765'
+  const whatsapp = config?.contacto_whatsapp || '5493764716705'
   const waHref = waLink(whatsapp, 'Hola! Quiero más información sobre sus propiedades.')
 
   return (
@@ -105,7 +105,7 @@ export default function Layout() {
             <ul className="space-y-1.5 text-sm">
               <li>
                 <a href={waHref} target="_blank" rel="noopener noreferrer" className="hover:text-acero transition-colors flex items-center gap-1.5">
-                  <MessageCircle size={14} /> {config?.contacto_telefono || '+54 9 3765 41-0765'}
+                  <MessageCircle size={14} /> {config?.contacto_telefono || '+54 9 3764 71-6705'}
                 </a>
               </li>
               <li><a href={`mailto:${config?.contacto_email || EMPRESA.email}`} className="hover:text-acero transition-colors">{config?.contacto_email || EMPRESA.email}</a></li>

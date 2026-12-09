@@ -33,7 +33,7 @@ export default function PropiedadDetalle() {
     )
   }
 
-  const whatsapp = config?.contacto_whatsapp || '5493765410765'
+  const whatsapp = config?.contacto_whatsapp || '5493764716705'
   const titulo = tituloPropiedad(prop)
   const waHref = waLink(whatsapp, `Hola! Me interesa la propiedad "${titulo}" (${prop.direccion}) que vi en ${window.location.href} — ¿me pasan más información?`)
 

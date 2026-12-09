@@ -18,8 +18,8 @@ export default function Home() {
   })
 
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
-  const whatsapp = config?.contacto_whatsapp || '5493765410765'
-  const telefono = config?.contacto_telefono || '+54 9 3765 41-0765'
+  const whatsapp = config?.contacto_whatsapp || '5493764716705'
+  const telefono = config?.contacto_telefono || '+54 9 3764 71-6705'
 
   const enVenta = propiedades.filter((p) => p.enVenta)
   const enAlquiler = propiedades.filter((p) => p.enAlquiler)

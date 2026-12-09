@@ -7,7 +7,7 @@ import { EMPRESA } from '../lib/empresa'
 /** Pedido de tasación: arma el mensaje y lo abre en WhatsApp (sin guardar datos en el sitio) */
 export default function Tasaciones() {
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
-  const whatsapp = config?.contacto_whatsapp || '5493765410765'
+  const whatsapp = config?.contacto_whatsapp || '5493764716705'
   const [f, setF] = useState({ nombre: '', direccion: '', barrio: '', tipo: 'CASA', objetivo: 'Vender', detalle: '' })
   const set = (k: keyof typeof f) => (e: ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setF((s) => ({ ...s, [k]: e.target.value }))

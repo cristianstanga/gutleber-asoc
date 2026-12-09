@@ -21,8 +21,8 @@ export const DEFAULTS: Record<string, string> = {
     'DNI vigente. Últimos 3 recibos de sueldo (o constancia de ingresos si es monotributista/autónomo). Garantía propietaria (escritura de inmueble libre de deuda en Misiones) o seguro de caución. Referencias personales y laborales.',
   [CLAVES_CONFIG.HORARIOS_ATENCION]:
     'Lunes a viernes de 9 a 18hs, sábados de 9 a 13hs. No se coordinan visitas domingos ni feriados.',
-  [CLAVES_CONFIG.CONTACTO_TELEFONO]: '+54 9 3765 41-0765',
-  [CLAVES_CONFIG.CONTACTO_WHATSAPP]: '5493765410765',
+  [CLAVES_CONFIG.CONTACTO_TELEFONO]: '+54 9 3764 71-6705',
+  [CLAVES_CONFIG.CONTACTO_WHATSAPP]: '5493764716705',
   [CLAVES_CONFIG.CONTACTO_EMAIL]: 'contacto@gutleberyco.com',
   [CLAVES_CONFIG.INSTAGRAM_USUARIO]: 'gutleberyco',
   // Textos iniciales del sitio (2026-11-29) — se pueden reemplazar desde Configuración del agente

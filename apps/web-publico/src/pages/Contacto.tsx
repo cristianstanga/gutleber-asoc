@@ -7,7 +7,7 @@ const MOSTRAR_HORARIOS = false
 
 export default function Contacto() {
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
-  const whatsapp = config?.contacto_whatsapp || '5493765410765'
+  const whatsapp = config?.contacto_whatsapp || '5493764716705'
 
   return (
     <div className="max-w-2xl mx-auto px-4 sm:px-6 py-14">
@@ -23,7 +23,7 @@ export default function Contacto() {
           <MessageCircle className="text-[#25D366]" size={22} />
           <div>
             <p className="font-semibold text-petroleo">WhatsApp</p>
-            <p className="text-sm text-petroleo/60">{config?.contacto_telefono || '+54 9 3765 41-0765'}</p>
+            <p className="text-sm text-petroleo/60">{config?.contacto_telefono || '+54 9 3764 71-6705'}</p>
           </div>
         </a>
 

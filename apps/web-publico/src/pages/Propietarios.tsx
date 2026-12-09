@@ -46,7 +46,7 @@ export default function Propietarios() {
   }, [])
 
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
-  const whatsapp = config?.contacto_whatsapp || '5493765410765'
+  const whatsapp = config?.contacto_whatsapp || '5493764716705'
   const waHref = waLink(whatsapp, 'Hola! Tengo una propiedad y me interesa que la administren. ¿Me cuentan cómo trabajan?')
 
   return (

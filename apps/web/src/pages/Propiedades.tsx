@@ -318,10 +318,10 @@ export default function Propiedades() {
             </p>
             <button
               type="button"
-              onClick={() => { navigator.clipboard.writeText('https://wa.me/5493765410765'); mostrarToast('Link copiado') }}
+              onClick={() => { navigator.clipboard.writeText('https://wa.me/5493764716705'); mostrarToast('Link copiado') }}
               className="mt-2 font-mono text-carbon bg-white border border-gray-200 rounded px-2 py-1 hover:bg-gray-50"
             >
-              https://wa.me/5493765410765 · copiar
+              https://wa.me/5493764716705 · copiar
             </button>
           </div>
         )}

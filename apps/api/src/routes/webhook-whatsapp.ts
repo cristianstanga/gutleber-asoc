@@ -7,7 +7,7 @@ import { EtapaConversacion, type Persona } from '@prisma/client'
 
 const router = Router()
 
-const CINTIA_TEL = '+54 9 3765 41-0765'
+const CINTIA_TEL = '+54 9 3764 71-6705' // celular de Cintia (el oficial es este mismo chat)
 
 // GET — Meta verifica el webhook al configurarlo en el panel
 router.get('/', (req, res) => {
