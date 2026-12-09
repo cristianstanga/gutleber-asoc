@@ -11,7 +11,7 @@ export interface PropiedadTour360 { id: string; url: string; etiqueta: string | 
 export interface Propiedad {
   id: string
   direccion: string
-  tipo: 'CASA' | 'DEPARTAMENTO' | 'LOCAL' | 'TERRENO' | 'OFICINA'
+  tipo: 'CASA' | 'DEPARTAMENTO' | 'MONOAMBIENTE' | 'LOCAL' | 'TERRENO' | 'OFICINA'
   superficie: number | null
   dormitorios: number | null
   banos: number | null
@@ -115,6 +115,7 @@ export function precioPropiedad(p: Pick<Propiedad, 'enAlquiler' | 'enVenta' | 'a
 export const TIPO_LABEL: Record<Propiedad['tipo'], string> = {
   CASA: 'Casa',
   DEPARTAMENTO: 'Departamento',
+  MONOAMBIENTE: 'Monoambiente',
   LOCAL: 'Local comercial',
   TERRENO: 'Terreno',
   OFICINA: 'Oficina',

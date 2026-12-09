@@ -21,7 +21,7 @@ interface Persona { id: string; nombre: string; apellido: string; tipo: string }
 interface Props { onClose: () => void }
 
 const tipoLabel: Record<string, string> = {
-  CASA: 'Casa', DEPARTAMENTO: 'Dpto.', LOCAL: 'Local', TERRENO: 'Terreno', OFICINA: 'Oficina',
+  CASA: 'Casa', DEPARTAMENTO: 'Dpto.', MONOAMBIENTE: 'Monoambiente', LOCAL: 'Local', TERRENO: 'Terreno', OFICINA: 'Oficina',
 }
 
 function sumarMeses(isoDate: string, meses: number): string {

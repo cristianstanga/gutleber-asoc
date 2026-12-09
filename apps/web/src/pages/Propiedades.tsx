@@ -43,7 +43,7 @@ interface Propiedad {
 }
 
 const tipoLabel: Record<string, string> = {
-  CASA: 'Casa', DEPARTAMENTO: 'Departamento', LOCAL: 'Local', TERRENO: 'Terreno', OFICINA: 'Oficina',
+  CASA: 'Casa', DEPARTAMENTO: 'Departamento', MONOAMBIENTE: 'Monoambiente', LOCAL: 'Local', TERRENO: 'Terreno', OFICINA: 'Oficina',
 }
 
 export default function Propiedades() {

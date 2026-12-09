@@ -101,7 +101,7 @@ router.get('/propiedad/:id', async (req, res) => {
   const waLink = waNum ? `https://wa.me/${waNum}?text=${waText}` : `https://wa.me/?text=${waText}`
 
   const tipoLabel: Record<string, string> = {
-    CASA: 'Casa', DEPARTAMENTO: 'Departamento', LOCAL: 'Local',
+    CASA: 'Casa', DEPARTAMENTO: 'Departamento', MONOAMBIENTE: 'Monoambiente', LOCAL: 'Local',
     TERRENO: 'Terreno', OFICINA: 'Oficina',
   }
   const formatPeso = (n: number) =>

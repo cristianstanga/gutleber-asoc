@@ -13,6 +13,7 @@ datasource db {
 enum TipoPropiedad {
   CASA
   DEPARTAMENTO
+  MONOAMBIENTE
   LOCAL
   TERRENO
   OFICINA

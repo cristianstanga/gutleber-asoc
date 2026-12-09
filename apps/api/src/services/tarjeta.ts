@@ -59,7 +59,7 @@ const C = {
 }
 
 const TIPO_LABEL: Record<string, string> = {
-  CASA: 'CASA', DEPARTAMENTO: 'DPTO.', LOCAL: 'LOCAL', TERRENO: 'TERRENO', OFICINA: 'OFICINA',
+  CASA: 'CASA', DEPARTAMENTO: 'DPTO.', MONOAMBIENTE: 'MONOAMBIENTE', LOCAL: 'LOCAL', TERRENO: 'TERRENO', OFICINA: 'OFICINA',
 }
 
 const fmtARS = (n: number) =>

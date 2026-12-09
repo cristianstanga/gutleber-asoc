@@ -60,7 +60,7 @@ const formatFecha = (d: Date) =>
   d.toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })
 
 const TIPO_LABEL: Record<string, string> = {
-  CASA: 'casa', DEPARTAMENTO: 'departamento', LOCAL: 'local comercial',
+  CASA: 'casa', DEPARTAMENTO: 'departamento', MONOAMBIENTE: 'monoambiente', LOCAL: 'local comercial',
   TERRENO: 'terreno', OFICINA: 'oficina',
 }
 

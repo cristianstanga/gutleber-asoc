@@ -128,7 +128,7 @@ function fromProp(p?: PropiedadConMedia | null): PropForm {
 
 
 const TIPOS = [
-  { v: 'DEPARTAMENTO', l: 'Departamento' }, { v: 'CASA', l: 'Casa' },
+  { v: 'DEPARTAMENTO', l: 'Departamento' }, { v: 'MONOAMBIENTE', l: 'Monoambiente' }, { v: 'CASA', l: 'Casa' },
   { v: 'LOCAL', l: 'Local' }, { v: 'OFICINA', l: 'Oficina' },
   { v: 'TERRENO', l: 'Terreno' },
 ]

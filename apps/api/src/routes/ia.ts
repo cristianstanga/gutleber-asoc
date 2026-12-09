@@ -11,7 +11,7 @@ const router = Router()
 const MAX_FOTOS_IA = 8
 
 const TIPO_LABEL: Record<string, string> = {
-  DEPARTAMENTO: 'Departamento', CASA: 'Casa', LOCAL: 'Local comercial',
+  DEPARTAMENTO: 'Departamento', MONOAMBIENTE: 'Monoambiente', CASA: 'Casa', LOCAL: 'Local comercial',
   TERRENO: 'Terreno', OFICINA: 'Oficina',
 }
 

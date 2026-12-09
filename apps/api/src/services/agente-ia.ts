@@ -34,7 +34,7 @@ type PropiedadCtx = {
 }
 
 const TIPO_LABEL: Record<string, string> = {
-  DEPARTAMENTO: 'Departamento', CASA: 'Casa', LOCAL: 'Local',
+  DEPARTAMENTO: 'Departamento', MONOAMBIENTE: 'Monoambiente', CASA: 'Casa', LOCAL: 'Local',
   TERRENO: 'Terreno', OFICINA: 'Oficina',
 }
 
