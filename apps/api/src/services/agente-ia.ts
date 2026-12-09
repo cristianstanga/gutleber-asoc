@@ -26,7 +26,7 @@ const ETAPAS_ACTIVAS: EtapaConversacion[] = [
 
 type PropiedadCtx = {
   id: string; tipo: string; direccion: string; barrio: string | null
-  superficie: number | null; dormitorios: number | null; banos: number | null
+  superficie: number | null; loteFrente?: number | null; loteFondo?: number | null; dormitorios: number | null; banos: number | null
   cochera: boolean | null; enAlquiler: boolean; enVenta: boolean
   alquilerBase: number | null; valorVenta: number | null; descripcion: string | null
   indiceActual: string | null; periodicidadAjuste: number | null
@@ -45,6 +45,7 @@ function buildCatalogo(propiedades: PropiedadCtx[]): string {
     lineas.push(`• ${TIPO_LABEL[p.tipo] ?? p.tipo} — ${p.direccion}${p.barrio ? `, ${p.barrio}` : ''}`)
     const detalles: string[] = []
     if (p.superficie) detalles.push(`${p.superficie} m²`)
+    if (p.loteFrente && p.loteFondo) detalles.push(`lote ${p.loteFrente} x ${p.loteFondo} m`)
     if (p.dormitorios) detalles.push(`${p.dormitorios} dorm.`)
     if (p.banos) detalles.push(`${p.banos} baño${p.banos > 1 ? 's' : ''}`)
     if (p.cochera) detalles.push('cochera')
@@ -289,7 +290,7 @@ export async function responderAgente(conversacionId: string, numeroDestino: str
     const propiedades = await prisma.propiedad.findMany({
       where: { OR: [{ enAlquiler: true }, { enVenta: true }] },
       select: {
-        id: true, tipo: true, direccion: true, barrio: true, superficie: true,
+        id: true, tipo: true, direccion: true, barrio: true, superficie: true, loteFrente: true, loteFondo: true,
         dormitorios: true, banos: true, cochera: true,
         enAlquiler: true, enVenta: true, alquilerBase: true, valorVenta: true, descripcion: true,
         indiceActual: true, periodicidadAjuste: true,

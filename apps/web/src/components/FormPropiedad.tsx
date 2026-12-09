@@ -30,6 +30,8 @@ interface PropForm {
   direccion: string
   tipo: string
   superficie: number | ''
+  loteFrente: number | ''
+  loteFondo: number | ''
   dormitorios: number | ''
   banos: number | ''
   cochera: boolean
@@ -65,6 +67,8 @@ interface PropiedadConMedia {
   direccion?: string
   tipo?: string
   superficie?: number | '' | null
+  loteFrente?: number | null
+  loteFondo?: number | null
   dormitorios?: number | '' | null
   banos?: number | '' | null
   cochera?: boolean
@@ -102,6 +106,8 @@ function fromProp(p?: PropiedadConMedia | null): PropForm {
     direccion: p?.direccion ?? '',
     tipo: p?.tipo ?? 'DEPARTAMENTO',
     superficie: p?.superficie != null ? p.superficie : '',
+    loteFrente: p?.loteFrente != null ? p.loteFrente : '',
+    loteFondo: p?.loteFondo != null ? p.loteFondo : '',
     dormitorios: p?.dormitorios != null ? p.dormitorios : '',
     banos: p?.banos != null ? p.banos : '',
     cochera: p?.cochera ?? false,
@@ -250,6 +256,8 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
       ...form,
       amenities,
       superficie: form.superficie !== '' ? Number(form.superficie) : undefined,
+      loteFrente: form.loteFrente !== '' ? Number(form.loteFrente) : null,
+      loteFondo: form.loteFondo !== '' ? Number(form.loteFondo) : null,
       dormitorios: form.dormitorios !== '' ? Number(form.dormitorios) : undefined,
       banos: form.banos !== '' ? Number(form.banos) : undefined,
       antiguedad: form.antiguedad !== '' ? Number(form.antiguedad) : undefined,
@@ -496,11 +504,22 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                 )}
               </Field>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <Field label="Superficie (m²)">
                   <input className={INPUT} type="number" min="0" value={form.superficie}
                     onChange={e => set('superficie', e.target.value === '' ? '' : Number(e.target.value))}
                     placeholder="85" />
+                </Field>
+                <Field label="Lote: frente × fondo (m)">
+                  <div className="flex items-center gap-1.5">
+                    <input className={INPUT} type="number" min="0" step="0.01" value={form.loteFrente}
+                      onChange={e => set('loteFrente', e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="14" />
+                    <span className="text-white/50 text-sm">×</span>
+                    <input className={INPUT} type="number" min="0" step="0.01" value={form.loteFondo}
+                      onChange={e => set('loteFondo', e.target.value === '' ? '' : Number(e.target.value))}
+                      placeholder="20,66" />
+                  </div>
                 </Field>
                 <Field label="Dormitorios">
                   <input className={INPUT} type="number" min="0" max="20" value={form.dormitorios}

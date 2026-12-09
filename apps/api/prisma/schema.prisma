@@ -89,6 +89,8 @@ model Propiedad {
   direccion        String
   tipo             TipoPropiedad
   superficie       Float?
+  loteFrente       Float?            // lote: frente (m)
+  loteFondo        Float?            // lote: fondo (m)
   dormitorios      Int?
   banos            Int?
   cochera          Boolean           @default(false)

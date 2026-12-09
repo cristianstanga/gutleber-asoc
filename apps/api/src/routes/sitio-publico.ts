@@ -26,7 +26,7 @@ const includePublico = {
 // Campos que se pueden mostrar en el sitio. NUNCA exponer notas internas, propietario,
 // vínculos, datos de índice/administración ni métricas internas.
 const CAMPOS_PUBLICOS = [
-  'id', 'direccion', 'tipo', 'superficie', 'dormitorios', 'banos', 'cochera', 'antiguedad', 'piso',
+  'id', 'direccion', 'tipo', 'superficie', 'loteFrente', 'loteFondo', 'dormitorios', 'banos', 'cochera', 'antiguedad', 'piso',
   'enAlquiler', 'enVenta', 'alquilerBase', 'valorVenta', 'descripcion', 'entorno', 'destacada', 'amenities',
   'lat', 'lng', 'barrio', 'imagenes', 'videos', 'tours360',
 ] as const

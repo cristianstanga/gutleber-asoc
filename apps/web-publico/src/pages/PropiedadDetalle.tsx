@@ -8,6 +8,9 @@ import Tour360Viewer from '../components/Tour360Viewer'
 import PropiedadCard from '../components/PropiedadCard'
 import { EMPRESA, tituloPropiedad, idDesdeSlug } from '../lib/empresa'
 
+/** 20.66 → "20,66" */
+const fmtM = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+
 export default function PropiedadDetalle() {
   // Acepta la dirección legible (/propiedad/<titulo>-<id>) y la vieja (/propiedades/<id>)
   const { id: idParam, slug } = useParams<{ id?: string; slug?: string }>()
@@ -141,6 +144,9 @@ export default function PropiedadDetalle() {
               {!!prop.dormitorios && <span className="flex items-center gap-1.5"><BedDouble size={17} /> {prop.dormitorios} dormitorios</span>}
               {!!prop.banos && <span className="flex items-center gap-1.5"><Bath size={17} /> {prop.banos} {prop.banos > 1 ? 'baños' : 'baño'}</span>}
               {!!prop.superficie && <span className="flex items-center gap-1.5"><Ruler size={17} /> {prop.superficie} m²</span>}
+              {!!prop.loteFrente && !!prop.loteFondo && (
+                <span className="flex items-center gap-1.5"><Ruler size={17} /> Lote {fmtM(prop.loteFrente)} × {fmtM(prop.loteFondo)} m</span>
+              )}
               {prop.cochera && <span className="flex items-center gap-1.5"><Car size={17} /> Cochera</span>}
               {!!prop.antiguedad && <span className="flex items-center gap-1.5"><Calendar size={17} /> {prop.antiguedad} años</span>}
             </div>

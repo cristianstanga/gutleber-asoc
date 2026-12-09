@@ -13,6 +13,8 @@ export interface Propiedad {
   direccion: string
   tipo: 'CASA' | 'DEPARTAMENTO' | 'MONOAMBIENTE' | 'LOCAL' | 'TERRENO' | 'OFICINA'
   superficie: number | null
+  loteFrente?: number | null
+  loteFondo?: number | null
   dormitorios: number | null
   banos: number | null
   cochera: boolean
