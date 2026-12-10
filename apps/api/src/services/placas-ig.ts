@@ -138,9 +138,27 @@ const FORMATOS = {
 } as const
 type Formato = keyof typeof FORMATOS
 
+/**
+ * Foto de fondo de la placa.
+ * - Vertical o cuadrada: llena todo el cuadro (el recorte es mínimo).
+ * - Horizontal: va ENTERA, centrada, y arriba/abajo se rellena con la misma foto
+ *   desenfocada y oscurecida. Llenando, una foto 4:3 perdía 40 % del ancho en el feed
+ *   y casi 60 % en historias (se veía "con zoom" y cortaba la marca de agua).
+ */
 async function fondoFoto(ctx: SKRSContext2D, foto: Buffer, h = H) {
-  const b = await sharp(foto).rotate().resize(W, h, { fit: 'cover', position: 'attention' }).png().toBuffer()
-  ctx.drawImage(await loadImage(b), 0, 0, W, h)
+  const rot = await sharp(foto).rotate().toBuffer()
+  const { width: fw = W, height: fh = h } = await sharp(rot).metadata()
+  if (fw / fh <= 1.05) {
+    const b = await sharp(rot).resize(W, h, { fit: 'cover', position: 'attention' }).png().toBuffer()
+    ctx.drawImage(await loadImage(b), 0, 0, W, h)
+    return
+  }
+  const fondo = await sharp(rot).resize(W, h, { fit: 'cover' }).blur(40).modulate({ brightness: 0.55 }).png().toBuffer()
+  ctx.drawImage(await loadImage(fondo), 0, 0, W, h)
+  const s = Math.min(W / fw, h / fh)
+  const dw = Math.round(fw * s), dh = Math.round(fh * s)
+  const img = await loadImage(await sharp(rot).resize(dw, dh).png().toBuffer())
+  ctx.drawImage(img, Math.round((W - dw) / 2), Math.round((h - dh) / 2), dw, dh)
 }
 
 function sombra(ctx: SKRSContext2D, on: boolean) {
