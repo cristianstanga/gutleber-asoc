@@ -3,6 +3,8 @@ import { BedDouble, Bath, Ruler, Star, View } from 'lucide-react'
 import { Propiedad, TIPO_LABEL, precioPropiedad } from '../lib/api'
 import { urlPropiedad } from '../lib/empresa'
 
+const fmtM = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+
 export default function PropiedadCard({ p }: { p: Propiedad }) {
   const foto = p.imagenes[0]?.url
 
@@ -42,6 +44,9 @@ export default function PropiedadCard({ p }: { p: Propiedad }) {
           {!!p.dormitorios && <span className="flex items-center gap-1"><BedDouble size={14} /> {p.dormitorios}</span>}
           {!!p.banos && <span className="flex items-center gap-1"><Bath size={14} /> {p.banos}</span>}
           {!!p.superficie && <span className="flex items-center gap-1"><Ruler size={14} /> {p.superficie} m²</span>}
+          {!!p.loteFrente && !!p.loteFondo && (
+            <span className="flex items-center gap-1"><Ruler size={14} /> Lote {fmtM(p.loteFrente)} × {fmtM(p.loteFondo)} m</span>
+          )}
         </div>
 
         {p.amenities.length > 0 && (

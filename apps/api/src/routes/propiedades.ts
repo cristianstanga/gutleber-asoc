@@ -491,7 +491,8 @@ async function datosIG(id: string) {
     datos: {
       tipo: prop.tipo, enAlquiler: prop.enAlquiler, enVenta: prop.enVenta,
       alquilerBase: prop.alquilerBase, valorVenta: prop.valorVenta, barrio: prop.barrio,
-      superficie: prop.superficie, dormitorios: prop.dormitorios, banos: prop.banos, cochera: prop.cochera,
+      superficie: prop.superficie, loteFrente: prop.loteFrente, loteFondo: prop.loteFondo,
+      dormitorios: prop.dormitorios, banos: prop.banos, cochera: prop.cochera,
       amenities: prop.amenities,
       fotos: prop.imagenes.map((i) => i.url),
     },

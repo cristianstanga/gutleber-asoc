@@ -191,7 +191,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
   const [amenityInput, setAmenityInput] = useState('')
   const [geocoding, setGeocoding] = useState(false)
   const [geocodeQ, setGeocodeQ] = useState('')
-  const [geocodeResults, setGeocodeResults] = useState<Array<{ lat: string; lon: string; display_name: string }>>([])
+  const [geocodeResults, setGeocodeResults] = useState<Array<{ lat: string; lon: string; display_name: string; address?: Record<string, string> }>>([])
   const [iaLoading, setIaLoading] = useState(false)
   const [iaError, setIaError] = useState('')
   const [iaResult, setIaResult] = useState<{ instagram: string; whatsapp: string; descripcion: string; fotosAnalizadas?: number } | null>(null)
@@ -227,14 +227,13 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
     }, 500)
   }
 
-  function pickLocation(lat: number, lng: number, displayName?: string) {
+  // El buscador del mapa SOLO ubica el punto: no toca la dirección. El barrio se completa
+  // con el del mapa únicamente si estaba vacío (nunca pisa lo que se cargó a mano).
+  function pickLocation(lat: number, lng: number, address?: Record<string, string>) {
     set('lat', lat)
     set('lng', lng)
-    if (displayName) {
-      const parts = displayName.split(',')
-      const barrio = parts[1]?.trim() || parts[0]?.trim() || ''
-      set('barrio', barrio)
-    }
+    const barrioMapa = address?.neighbourhood || address?.suburb || address?.quarter || address?.city_district
+    if (barrioMapa && !form.barrio.trim()) set('barrio', barrioMapa)
     setGeocodeResults([])
     setGeocodeQ('')
   }
@@ -877,17 +876,17 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
 
               <div className="h-px bg-white/10" />
 
-              <Field label="Barrio / Zona">
+              <Field label="Buscar en el mapa (calle y número)">
                 <div className="relative">
-                  <input className={INPUT} value={geocodeQ || form.barrio}
-                    onChange={e => { set('barrio', e.target.value); triggerGeocode(e.target.value) }}
-                    placeholder="Ej: Centro, Villa Urquiza, Itaembé..." />
+                  <input className={INPUT} value={geocodeQ}
+                    onChange={e => triggerGeocode(e.target.value)}
+                    placeholder={form.direccion ? `Ej: ${form.direccion}` : 'Ej: Corrientes 1880'} />
                   {geocoding && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-arena animate-spin" />}
                 </div>
                 {geocodeResults.length > 0 && (
                   <div className="mt-1 bg-[#1a1a1a] border border-white/15 rounded-lg overflow-hidden">
                     {geocodeResults.map((r, i) => (
-                      <button key={i} onClick={() => pickLocation(+r.lat, +r.lon, r.display_name)}
+                      <button key={i} onClick={() => pickLocation(+r.lat, +r.lon, r.address)}
                         className="w-full text-left px-3 py-2 text-xs text-white/70 hover:bg-white/8 border-b border-white/8 last:border-0 truncate">
                         <MapPin size={10} className="inline mr-1 text-arena" />
                         {r.display_name}
@@ -895,6 +894,12 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                     ))}
                   </div>
                 )}
+              </Field>
+
+              <Field label="Barrio / Zona (es lo que sale en el sitio y en las placas)">
+                <input className={INPUT} value={form.barrio}
+                  onChange={e => set('barrio', e.target.value)}
+                  placeholder="Ej: Centro, Villa Urquiza, Itaembé..." />
               </Field>
 
               {form.lat && form.lng && (

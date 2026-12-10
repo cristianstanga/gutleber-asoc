@@ -61,6 +61,8 @@ export interface DatosPlacasIG {
   valorVenta?: number | null
   barrio?: string | null
   superficie?: number | null
+  loteFrente?: number | null
+  loteFondo?: number | null
   dormitorios?: number | null
   banos?: number | null
   cochera?: boolean | null
@@ -105,6 +107,10 @@ function contenido(d: DatosPlacasIG) {
   // Datos de la ficha primero, después las comodidades cargadas (sin repetir), hasta 8
   const comodidades: Comodidad[] = []
   if (d.superficie) comodidades.push({ icono: 'superficie', texto: `${miles(d.superficie)} m²` })
+  if (d.loteFrente && d.loteFondo) {
+    const m = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
+    comodidades.push({ icono: 'superficie', texto: `Lote ${m(d.loteFrente)} × ${m(d.loteFondo)} m` })
+  }
   if (d.dormitorios) comodidades.push({ icono: 'dormitorio', texto: `${d.dormitorios} ${d.dormitorios === 1 ? 'dormitorio' : 'dormitorios'}` })
   if (d.banos) comodidades.push({ icono: 'bano', texto: `${d.banos} ${d.banos === 1 ? 'baño' : 'baños'}` })
   if (d.cochera) comodidades.push({ icono: 'cochera', texto: 'Cochera' })
