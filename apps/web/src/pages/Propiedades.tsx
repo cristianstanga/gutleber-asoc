@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { Building2, MapPin, Ruler, Tag, Pencil, Trash2, Instagram, Images, ChevronLeft, Sparkles, MessageCircle, RefreshCw, Share2, Search, X, ExternalLink } from 'lucide-react'
+import { Building2, MapPin, Ruler, Tag, Pencil, Trash2, Instagram, Images, ChevronLeft, Sparkles, MessageCircle, Share2, Search, X, ExternalLink } from 'lucide-react'
 import { api, formatARS } from '../lib/api'
 import FormPropiedad from '../components/FormPropiedad'
 import ImageUpload from '../components/ImageUpload'
@@ -57,9 +57,6 @@ export default function Propiedades() {
   const [previewIG, setPreviewIG] = useState<{ prop: Propiedad; imagenes: string[]; historia: string | null; conHistoria: boolean; caption: string; mostrarPrecio: boolean } | null>(null)
   const [regenerandoIG, setRegenerandoIG] = useState(false)
   const [confirmandoIG, setConfirmandoIG] = useState(false)
-  const [sincronizandoCatalogo, setSincronizandoCatalogo] = useState(false)
-  const [modalCatalogo, setModalCatalogo] = useState(false)
-  const [numeroCatalogo, setNumeroCatalogo] = useState('')
   const [enviandoWA, setEnviandoWA] = useState<string | null>(null)
   const [modalCompartir, setModalCompartir] = useState<Propiedad | null>(null)
   const [busqConv, setBusqConv] = useState('')
@@ -125,22 +122,6 @@ export default function Propiedades() {
     const dispAlquiler = p.enAlquiler && !vincActivos.some((v) => v.tipo === 'ALQUILER')
     const dispVenta    = p.enVenta    && !vincActivos.some((v) => v.tipo === 'VENTA')
     return dispAlquiler || dispVenta
-  }
-
-  async function sincronizarCatalogo(destino?: string) {
-    setSincronizandoCatalogo(true)
-    try {
-      const body = destino ? { destino } : {}
-      const r = await api.post('/catalogo/wa/sincronizar', body)
-      mostrarToast(`✅ Catálogo enviado (${r.data.enviadas} propiedades)`)
-      setModalCatalogo(false)
-      setNumeroCatalogo('')
-    } catch (e: unknown) {
-      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'Error al sincronizar'
-      mostrarToast(msg)
-    } finally {
-      setSincronizandoCatalogo(false)
-    }
   }
 
   // Conversaciones activas para envío via CRM
@@ -345,38 +326,6 @@ export default function Propiedades() {
     </div>
   )
 
-  // Modal catálogo WA (sincronización completa)
-  const ModalCatalogo = modalCatalogo && (
-    <div className="fixed inset-0 bg-black/50 flex items-end sm:items-center justify-center z-50 p-4">
-      <div className="bg-white rounded-xl p-6 w-full max-w-sm shadow-xl">
-        <h3 className="font-semibold text-carbon mb-3">Sincronizar catálogo WA</h3>
-        <p className="text-xs text-piedra mb-4">Enviará una tarjeta por cada propiedad disponible al número indicado.</p>
-        <input
-          type="tel"
-          placeholder="Ej: 3764XXXXXXX (sin 0 ni 15)"
-          value={numeroCatalogo}
-          onChange={(e) => setNumeroCatalogo(e.target.value)}
-          className="input w-full mb-3"
-        />
-        <div className="flex gap-2">
-          <button
-            onClick={() => { setModalCatalogo(false); setNumeroCatalogo('') }}
-            className="btn-secondary flex-1"
-          >
-            Cancelar
-          </button>
-          <button
-            onClick={() => sincronizarCatalogo(numeroCatalogo || undefined)}
-            disabled={sincronizandoCatalogo}
-            className="btn-primary flex-1"
-          >
-            {sincronizandoCatalogo ? 'Enviando...' : 'Enviar'}
-          </button>
-        </div>
-      </div>
-    </div>
-  )
-
   // Modal compartir propiedad por WA
   const ModalCompartir = modalCompartir && (() => {
     const p = modalCompartir
@@ -463,7 +412,6 @@ export default function Propiedades() {
     const prop = propiedades.find((p) => p.id === detalle.id) || detalle
     return (
       <div className="p-4 md:p-8">
-        {ModalCatalogo}
         {ModalIG}
         {ModalCompartir}
         {toast && <div className="fixed top-4 right-4 bg-carbon text-white px-4 py-2 rounded shadow-lg text-sm z-50">{toast}</div>}
@@ -769,7 +717,6 @@ export default function Propiedades() {
 
   return (
     <div className="p-4 md:p-8">
-      {ModalCatalogo}
       {ModalIG}
       {ModalCompartir}
       {toast && <div className="fixed top-4 right-4 bg-carbon text-white px-4 py-2 rounded shadow-lg text-sm z-50">{toast}</div>}
@@ -785,15 +732,6 @@ export default function Propiedades() {
           </p>
         </div>
         <div className="flex gap-2 shrink-0">
-          <button
-            onClick={() => setModalCatalogo(true)}
-            disabled={sincronizandoCatalogo}
-            className="btn-secondary flex items-center gap-1.5"
-            title="Sincronizar catálogo WhatsApp"
-          >
-            <RefreshCw size={14} className={sincronizandoCatalogo ? 'animate-spin' : ''} />
-            <span className="hidden sm:inline">Catálogo</span> WA
-          </button>
           <button onClick={abrirNueva} className="btn-primary flex items-center gap-1.5">
             <Building2 size={14} />
             <span className="hidden sm:inline">Nueva</span> propiedad

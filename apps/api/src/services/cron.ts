@@ -15,7 +15,6 @@ import { EstadoPago, TipoPago, Moneda } from '@prisma/client'
 import { sendText, sendTemplate, destinoWA } from './whatsapp-meta'
 import { alertarOperadores } from './alertas-operador'
 import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
-import { enviarCatalogoWA } from './catalogo-wa'
 import { exec } from 'child_process'
 import { promisify } from 'util'
 import fs from 'fs'
@@ -111,17 +110,6 @@ export function initCron() {
     await alertarContratosVencer()
   }, TZ)
 
-  // Lunes 09:30 — sincronizar catálogo WA (solo si hay número configurado)
-  cron.schedule('30 9 * * 1', async () => {
-    if (!process.env.CATALOGO_WA_NUMERO) return
-    logger.info('⏰ Cron: sincronizando catálogo WA...')
-    try {
-      const n = await enviarCatalogoWA()
-      logger.info(`✅ Catálogo WA enviado: ${n} propiedades`)
-    } catch (err) {
-      logger.error({ err }, 'Error en cron catálogo WA')
-    }
-  }, TZ)
 
   // Diario 03:00 — backup de base de datos
   cron.schedule('0 3 * * *', async () => {

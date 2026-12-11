@@ -9,7 +9,6 @@ async function getRequisitosAlquiler(): Promise<string> {
   return item?.valor || DEFAULTS[CLAVES_CONFIG.REQUISITOS_ALQUILER]
 }
 
-const DESTINO_DEFAULT = process.env.CATALOGO_WA_NUMERO || ''
 
 const formatARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
@@ -116,32 +115,3 @@ export async function enviarVideosPropiedad(propiedadId: string, destino: string
   return prop.videos.length
 }
 
-export async function enviarCatalogoWA(destino?: string): Promise<number> {
-  const numero = destino || DESTINO_DEFAULT
-  if (!numero) throw new Error('Sin número destino — configurá CATALOGO_WA_NUMERO o pasá destino en el body')
-
-  const disponibles = await propiedadesDisponibles()
-
-  if (disponibles.length === 0) {
-    await sendText(numero, '📭 No hay propiedades disponibles en este momento.\n— *Gutleber & Co.*')
-    return 0
-  }
-
-  const fecha = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })
-  await sendText(
-    numero,
-    `🏘️ *Stock disponible — Gutleber & Co.*\n` +
-    `${disponibles.length} propiedad${disponibles.length !== 1 ? 'es' : ''} disponible${disponibles.length !== 1 ? 's' : ''}\n` +
-    `_Actualizado: ${fecha}_`,
-  )
-
-  await pausa(1500)
-
-  for (const prop of disponibles) {
-    await enviarPropiedadWA(prop.id, numero)
-    await pausa(1200)
-  }
-
-  logger.info(`✅ Catálogo WA completo: ${disponibles.length} propiedades → ${numero}`)
-  return disponibles.length
-}
