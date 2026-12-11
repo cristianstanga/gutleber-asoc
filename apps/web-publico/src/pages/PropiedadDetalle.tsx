@@ -191,18 +191,6 @@ export default function PropiedadDetalle() {
               </div>
             )}
 
-            {prop.lat != null && prop.lng != null && (
-              <div className="mt-6">
-                <h2 className="font-display text-lg text-petroleo mb-2">Ubicación</h2>
-                <div className="rounded-xl overflow-hidden border border-crema h-72">
-                  <MapContainer center={[prop.lat, prop.lng]} zoom={15} style={{ height: '100%', width: '100%' }}>
-                    <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-                    <Marker position={[prop.lat, prop.lng]} />
-                  </MapContainer>
-                </div>
-              </div>
-            )}
-
             <p className="mt-8 text-[11px] text-petroleo/50 leading-relaxed border-t border-crema pt-4">
               La información, medidas y superficies son aproximadas y fueron provistas por el propietario. El precio y la disponibilidad
               están sujetos a confirmación. Las imágenes son ilustrativas. Ver <Link to="/terminos" className="underline">términos y condiciones</Link>.
@@ -212,7 +200,8 @@ export default function PropiedadDetalle() {
 
         {/* Sidebar */}
         <aside className="min-w-0">
-          <div className="bg-white border border-crema rounded-xl p-5 sticky top-24">
+          <div className="sticky top-24 space-y-4">
+          <div className="bg-white border border-crema rounded-xl p-5">
             <p className="text-2xl font-display text-petroleo">{precioPropiedad(prop)}</p>
             <a
               href={waHref}
@@ -235,6 +224,24 @@ export default function PropiedadDetalle() {
               className="mt-2 w-full text-xs text-petroleo/60 hover:text-petroleo flex items-center justify-center gap-1.5 py-1">
               {copiado ? <><Check size={13} /> Link copiado</> : <><Link2 size={13} /> Copiar link</>}
             </button>
+          </div>
+
+          {/* Mapa al costado (en el celular queda debajo de todo) */}
+          {prop.lat != null && prop.lng != null && (
+            <div className="bg-white border border-crema rounded-xl overflow-hidden">
+              <div className="h-64">
+                <MapContainer center={[prop.lat, prop.lng]} zoom={15} scrollWheelZoom={false} style={{ height: '100%', width: '100%' }}>
+                  <TileLayer attribution='&copy; OpenStreetMap contributors' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+                  <Marker position={[prop.lat, prop.lng]} />
+                </MapContainer>
+              </div>
+              <div className="px-4 py-3 flex items-center justify-between gap-2">
+                <p className="text-xs text-petroleo/70 flex items-center gap-1 min-w-0"><MapPin size={12} className="shrink-0" /> <span className="truncate">{prop.barrio?.trim() || 'Posadas, Misiones'}</span></p>
+                <a href={`https://www.google.com/maps/search/?api=1&query=${prop.lat},${prop.lng}`} target="_blank" rel="noopener noreferrer"
+                  className="text-xs text-petroleo underline shrink-0">Abrir en Google Maps</a>
+              </div>
+            </div>
+          )}
           </div>
         </aside>
       </div>
