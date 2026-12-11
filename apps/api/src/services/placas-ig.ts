@@ -34,6 +34,8 @@ const BLANCO = '#F7F7F5'
 const GRIS = '#A0A0A0'
 const GRIS_OSC = '#2B2B2B'
 const NEGRO = '#121212'
+/** Gris claro de marca para la línea de barrio debajo de la dirección */
+const GRIS_CLARO_PLACA = '#E9E9E7'
 /** Acento de redes sociales (precio) — ver brand/brand.config.json → redes.acento */
 export const ACENTO_REDES = '#9FD4EC'
 
@@ -55,6 +57,8 @@ const TIPO_LABEL: Record<string, string> = {
 
 export interface DatosPlacasIG {
   tipo: string
+  /** Dirección tal como se cargó (va en la portada, arriba del barrio) */
+  direccion?: string | null
   enAlquiler: boolean
   enVenta: boolean
   alquilerBase?: number | null
@@ -173,6 +177,25 @@ function sombra(ctx: SKRSContext2D, on: boolean) {
   ctx.shadowOffsetY = on ? 3 : 0
 }
 
+/** Texto en una línea si entra (achicando hasta `min`); si no, en dos líneas a tamaño `min` */
+function partirEnLineas(ctx: SKRSContext2D, texto: string, fuente: string, max: number, min: number, ancho: number): string[] {
+  ajustarFuente(ctx, texto, fuente, max, ancho, min)
+  if (ctx.measureText(texto).width <= ancho) return [texto]
+  ctx.font = `${min}px ${fuente}`
+  const palabras = texto.split(/\s+/)
+  let a = ''
+  let i = 0
+  for (; i < palabras.length; i++) {
+    const prueba = a ? `${a} ${palabras[i]}` : palabras[i]
+    if (ctx.measureText(prueba).width > ancho && a) break
+    a = prueba
+  }
+  const b = palabras.slice(i).join(' ')
+  if (b) ajustarFuente(ctx, b, fuente, min, ancho, 24)
+  ctx.font = `${min}px ${fuente}`
+  return b ? [a, b] : [a]
+}
+
 function ajustarFuente(ctx: SKRSContext2D, texto: string, fuente: string, max: number, ancho: number, min = 20) {
   let t = max
   do { ctx.font = `${t}px ${fuente}`; t -= 2 } while (ctx.measureText(texto).width > ancho && t > min)
@@ -274,7 +297,7 @@ async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG, for
   // El negocio va siempre grande: si no entra en una línea, se parte en dos (tipo / operación)
   ctx.font = `${TAM_NEGOCIO}px IGPopBold`
   const lineasNegocio = ctx.measureText(t.negocio).width <= ANCHO ? [t.negocio] : [t.tipo, t.operacion]
-  degradeArriba(ctx, f.arriba + (conPrecio ? 520 : 430) + (lineasNegocio.length - 1) * 100)
+  degradeArriba(ctx, f.arriba + (conPrecio ? 520 : 430) + (lineasNegocio.length - 1) * 100 + (d.direccion?.trim() ? 120 : 0))
   sombra(ctx, true)
   ctx.fillStyle = BLANCO
   let y = f.arriba + 150
@@ -300,8 +323,22 @@ async function portada(d: DatosPlacasIG, foto: Buffer, op: OpcionesPlacasIG, for
 
   ctx.fillStyle = BLANCO
   ctx.fillRect(X, y + 38, 240, 4)
-  ajustarFuente(ctx, t.zona, 'IGPopMed', 50, ANCHO)
-  ctx.fillText(t.zona, X, y + 108)
+  // Dirección (lo que se cargó) y abajo barrio · Posadas. Si la dirección es larga, va en dos líneas.
+  let yz = y + 108
+  const dir = d.direccion?.trim()
+  if (dir) {
+    for (const l of partirEnLineas(ctx, dir, 'IGPopMed', 50, 38, ANCHO)) {
+      ctx.fillText(l, X, yz)
+      yz += 58
+    }
+    ctx.fillStyle = GRIS_CLARO_PLACA
+    ajustarFuente(ctx, t.zona, 'IGPopReg', 36, ANCHO)
+    ctx.fillText(t.zona, X, yz - 4)
+    ctx.fillStyle = BLANCO
+  } else {
+    ajustarFuente(ctx, t.zona, 'IGPopMed', 50, ANCHO)
+    ctx.fillText(t.zona, X, yz)
+  }
   sombra(ctx, false)
 
   // ── Abajo: matriz de comodidades + logo ──
