@@ -494,6 +494,12 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                   placeholder="Av. San Martín 1250, Centro" required />
               </Field>
 
+              <Field label="Barrio / Zona (sale en el sitio y en las placas)">
+                <input className={INPUT} value={form.barrio}
+                  onChange={e => set('barrio', e.target.value)}
+                  placeholder="Ej: Villa Sarita, Centro, Itaembé Guazú..." />
+              </Field>
+
               <Field label="Propietario">
                 <select className={SELECT} value={form.propietarioId}
                   onChange={e => set('propietarioId', e.target.value)}>
@@ -876,7 +882,7 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
 
               <div className="h-px bg-white/10" />
 
-              <Field label="Buscar en el mapa (calle y número)">
+              <Field label="Buscar en el mapa (solo ubica el punto, no se guarda como texto)">
                 <div className="relative">
                   <input className={INPUT} value={geocodeQ}
                     onChange={e => triggerGeocode(e.target.value)}
@@ -894,12 +900,6 @@ export default function FormPropiedad({ propiedad, onClose }: Props) {
                     ))}
                   </div>
                 )}
-              </Field>
-
-              <Field label="Barrio / Zona (es lo que sale en el sitio y en las placas)">
-                <input className={INPUT} value={form.barrio}
-                  onChange={e => set('barrio', e.target.value)}
-                  placeholder="Ej: Centro, Villa Urquiza, Itaembé..." />
               </Field>
 
               {form.lat && form.lng && (
