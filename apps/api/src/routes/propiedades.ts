@@ -426,17 +426,7 @@ router.get('/:id/tarjeta', async (req, res) => {
     return res.status(400).json({ error: 'La propiedad no tiene imágenes para generar tarjeta' })
 
   try {
-    const buffer = await generarTarjeta({
-      imagenUrl: prop.imagenes[0].url,
-      tipo: prop.tipo,
-      direccion: prop.direccion,
-      superficie: prop.superficie,
-      enAlquiler: prop.enAlquiler,
-      enVenta: prop.enVenta,
-      alquilerBase: prop.alquilerBase,
-      valorVenta: prop.valorVenta,
-      descripcion: prop.descripcion,
-    })
+    const buffer = await generarTarjeta(prop, prop.imagenes[0].url)
     res.set('Content-Type', 'image/jpeg')
     res.send(buffer)
   } catch (err: unknown) {
@@ -459,17 +449,7 @@ router.post('/:id/tarjeta/whatsapp', async (req, res) => {
     return res.status(400).json({ error: 'La propiedad no tiene imágenes' })
 
   try {
-    const buffer = await generarTarjeta({
-      imagenUrl: prop.imagenes[0].url,
-      tipo: prop.tipo,
-      direccion: prop.direccion,
-      superficie: prop.superficie,
-      enAlquiler: prop.enAlquiler,
-      enVenta: prop.enVenta,
-      alquilerBase: prop.alquilerBase,
-      valorVenta: prop.valorVenta,
-      descripcion: prop.descripcion,
-    })
+    const buffer = await generarTarjeta(prop, prop.imagenes[0].url)
     await sendImage(numero, buffer, prop.direccion)
     res.json({ ok: true })
   } catch (err: unknown) {

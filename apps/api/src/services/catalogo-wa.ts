@@ -75,19 +75,7 @@ export async function enviarPropiedadWA(propiedadId: string, destino: string) {
   const caption = buildCaption(prop, requisitos)
 
   if (prop.imagenes.length > 0) {
-    const buffer = await generarTarjeta({
-      imagenUrl: prop.imagenes[0].url,
-      tipo: prop.tipo,
-      direccion: prop.direccion,
-      superficie: prop.superficie,
-      enAlquiler: prop.enAlquiler,
-      enVenta: prop.enVenta,
-      alquilerBase: prop.alquilerBase,
-      valorVenta: prop.valorVenta,
-      descripcion: prop.descripcion,
-      habitaciones: prop.dormitorios,
-      banos: prop.banos,
-    })
+    const buffer = await generarTarjeta(prop, prop.imagenes[0].url)
     await sendImage(destino, buffer, caption)
   } else {
     await sendText(destino, caption)

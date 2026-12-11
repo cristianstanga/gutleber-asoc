@@ -10,7 +10,7 @@ import { Router } from 'express'
 import fs from 'fs'
 import path from 'path'
 import { prisma } from '../index'
-import { generarTarjeta, DatosTarjeta } from '../services/tarjeta'
+import { generarTarjeta, generarPlacaN } from '../services/tarjeta'
 
 const router = Router()
 
@@ -29,21 +29,6 @@ async function getPropConImagenes(id: string) {
   })
 }
 
-function datosTarjeta(prop: any, imagenUrl: string): DatosTarjeta {
-  return {
-    imagenUrl,
-    tipo:         prop.tipo,
-    direccion:    prop.direccion,
-    superficie:   prop.superficie,
-    enAlquiler:   prop.enAlquiler,
-    enVenta:      prop.enVenta,
-    alquilerBase: prop.alquilerBase,
-    valorVenta:   prop.valorVenta,
-    descripcion:  prop.descripcion,
-    habitaciones: prop.dormitorios ?? null,
-    banos:        prop.banos ?? null,
-  }
-}
 
 // ── JPEG imagen N (0-based) ───────────────────────────────────────────────────
 
@@ -55,7 +40,7 @@ router.get('/tarjeta/:id/imagen/:n', async (req, res) => {
 
   const idx = Math.min(Math.max(n, 0), prop.imagenes.length - 1)
   try {
-    const buffer = await generarTarjeta(datosTarjeta(prop, prop.imagenes[idx].url))
+    const buffer = await generarPlacaN(prop, prop.imagenes.map(i => i.url), idx)
     res.set('Content-Type', 'image/jpeg')
     res.set('Cache-Control', 'no-store')
     res.send(buffer)
@@ -72,7 +57,7 @@ router.get('/tarjeta/:id', async (req, res) => {
   if (!prop.imagenes.length) return res.status(400).json({ error: 'Sin imágenes' })
 
   try {
-    const buffer = await generarTarjeta(datosTarjeta(prop, prop.imagenes[0].url))
+    const buffer = await generarTarjeta(prop, prop.imagenes[0].url)
     res.set('Content-Type', 'image/jpeg')
     res.set('Cache-Control', 'no-store')
     res.send(buffer)
@@ -337,7 +322,7 @@ router.get('/tarjeta/:id/preview', async (req, res) => {
     }
     .slide img {
       width: 100%;
-      aspect-ratio: 1;
+      aspect-ratio: 4 / 5;
       border-radius: 14px;
       box-shadow: 0 20px 60px rgba(0,0,0,0.7);
       display: block;

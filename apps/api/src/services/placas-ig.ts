@@ -392,6 +392,17 @@ async function cierre(): Promise<Buffer> {
   return c.encode('jpeg', 90)
 }
 
+/** Solo la portada del carrusel (4:5) — la que se manda por WhatsApp (catálogo, CRM) */
+export async function generarPortadaIG(d: DatosPlacasIG, op: OpcionesPlacasIG = {}): Promise<Buffer> {
+  if (d.fotos.length === 0) throw new Error('La propiedad no tiene fotos')
+  return portada(d, await leerFoto(d.fotos[0]), op)
+}
+
+/** Una foto del carrusel, limpia con el logo (4:5) */
+export async function generarFotoIG(url: string): Promise<Buffer> {
+  return fotoLimpia(await leerFoto(url))
+}
+
 /** Historia 9:16 (1080×1920): la misma portada, adaptada a las zonas seguras de historias */
 export async function generarHistoriaIG(d: DatosPlacasIG, op: OpcionesPlacasIG = {}): Promise<Buffer> {
   if (d.fotos.length === 0) throw new Error('La propiedad no tiene fotos')
