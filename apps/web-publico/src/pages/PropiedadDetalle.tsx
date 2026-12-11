@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapContainer, TileLayer, Marker } from 'react-leaflet'
-import { BedDouble, Bath, Ruler, Car, Calendar, MessageCircle, Check, MapPin, BadgeCheck } from 'lucide-react'
+import { BedDouble, Bath, Ruler, Car, Calendar, MessageCircle, Check, MapPin, BadgeCheck, Share2, Link2 } from 'lucide-react'
 import { getPropiedad, getConfig, TIPO_LABEL, precioPropiedad, waLink } from '../lib/api'
 import Tour360Viewer from '../components/Tour360Viewer'
 import PropiedadCard from '../components/PropiedadCard'
@@ -17,6 +17,7 @@ export default function PropiedadDetalle() {
   const id = idParam ?? (slug ? idDesdeSlug(slug) : undefined)
   const [fotoActiva, setFotoActiva] = useState(0)
   const [videoActivo, setVideoActivo] = useState(0)
+  const [copiado, setCopiado] = useState(false)
   const [tab, setTab] = useState<'fotos' | 'video' | '360'>('fotos')
 
   const { data: prop, isLoading, isError } = useQuery({
@@ -39,6 +40,12 @@ export default function PropiedadDetalle() {
   const whatsapp = config?.contacto_whatsapp || '5493764716705'
   const titulo = tituloPropiedad(prop)
   const waHref = waLink(whatsapp, `Hola! Me interesa la propiedad "${titulo}" (${prop.direccion}) que vi en ${window.location.href} — ¿me pasan más información?`)
+  // Compartir con un contacto: WhatsApp abre el selector de chats (sin número fijo)
+  const urlFicha = `${window.location.origin}${window.location.pathname}`
+  const compartirHref = `https://wa.me/?text=${encodeURIComponent(`Mirá esta propiedad: ${titulo} — ${precioPropiedad(prop)}\n${urlFicha}`)}`
+  const copiarLink = async () => {
+    try { await navigator.clipboard.writeText(urlFicha); setCopiado(true); setTimeout(() => setCopiado(false), 2000) } catch { /* sin portapapeles */ }
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8">
@@ -137,7 +144,13 @@ export default function PropiedadDetalle() {
               {prop.enAlquiler && <span className="bg-acero text-petroleo text-xs font-semibold px-2 py-0.5 rounded-full">En alquiler</span>}
               <span className="text-xs text-acero font-semibold uppercase tracking-wide">{TIPO_LABEL[prop.tipo]}</span>
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl text-petroleo">{titulo}</h1>
+            <div className="flex items-start justify-between gap-3">
+              <h1 className="font-display text-2xl sm:text-3xl text-petroleo min-w-0">{titulo}</h1>
+              <a href={compartirHref} target="_blank" rel="noopener noreferrer" aria-label="Compartir por WhatsApp"
+                className="shrink-0 mt-1 flex items-center gap-1.5 text-sm text-petroleo border border-crema rounded-full px-3 py-1.5 hover:border-petroleo/40 transition">
+                <Share2 size={15} /> Compartir
+              </a>
+            </div>
             <p className="text-petroleo/60 mt-1 flex items-center gap-1"><MapPin size={14} /> {prop.direccion}{prop.barrio ? `, ${prop.barrio}` : ''}, Posadas, Misiones</p>
 
             <div className="flex flex-wrap gap-5 mt-5 py-4 border-y border-crema text-sm text-petroleo/80">
@@ -210,6 +223,18 @@ export default function PropiedadDetalle() {
               <MessageCircle size={18} /> Consultar por WhatsApp
             </a>
             <p className="text-xs text-petroleo/60 mt-2 text-center">Consultá disponibilidad, visitas y condiciones.</p>
+            <a
+              href={compartirHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-4 w-full border border-[#25D366] text-[#128C7E] font-semibold rounded-lg py-2.5 flex items-center justify-center gap-2 hover:bg-[#25D366]/5 transition"
+            >
+              <Share2 size={17} /> Compartir con un contacto
+            </a>
+            <button onClick={copiarLink}
+              className="mt-2 w-full text-xs text-petroleo/60 hover:text-petroleo flex items-center justify-center gap-1.5 py-1">
+              {copiado ? <><Check size={13} /> Link copiado</> : <><Link2 size={13} /> Copiar link</>}
+            </button>
             <div className="mt-5 pt-4 border-t border-crema flex items-start gap-3">
               <BadgeCheck size={20} className="text-petroleo shrink-0 mt-0.5" />
               <div className="text-xs text-petroleo/70 leading-relaxed">

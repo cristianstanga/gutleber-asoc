@@ -13,6 +13,8 @@ import { Router } from 'express'
 import { prisma } from '../index'
 import { TipoVinculo } from '@prisma/client'
 import { CLAVES_CONFIG, DEFAULTS } from './config'
+import sharp from 'sharp'
+import { leerFoto } from '../services/placas-ig'
 
 const router = Router()
 
@@ -108,6 +110,64 @@ const CLAVES_PUBLICAS = [
   CLAVES_CONFIG.TEXTO_SERVICIOS,
   CLAVES_CONFIG.HORARIOS_ATENCION,
 ]
+
+// ── Vista previa al compartir (WhatsApp, Facebook, etc.) ────────────────────
+// El sitio es una SPA: los robots que arman la vista previa no ejecutan JS y verían el título
+// genérico. nginx desvía a estos robots (por user-agent) de /propiedad/<slug> hacia acá.
+const SITIO = 'https://gutleberyco.com'
+const TIPO_OG: Record<string, string> = {
+  CASA: 'Casa', DEPARTAMENTO: 'Departamento', MONOAMBIENTE: 'Monoambiente', LOCAL: 'Local comercial', TERRENO: 'Terreno', OFICINA: 'Oficina',
+}
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+
+router.get('/og/propiedad/:slug', async (req, res) => {
+  const id = req.params.slug.split('-').pop() ?? req.params.slug
+  const prop = await prisma.propiedad.findFirst({
+    where: { id, publicadaWeb: true },
+    include: { imagenes: { orderBy: { orden: 'asc' }, take: 1 } },
+  })
+  const url = `${SITIO}/propiedad/${encodeURIComponent(req.params.slug)}`
+  if (!prop) return res.redirect(302, SITIO)
+  const op = prop.enAlquiler && prop.enVenta ? 'en alquiler y venta' : prop.enVenta ? 'en venta' : 'en alquiler'
+  const dorm = prop.dormitorios ? ` ${prop.dormitorios} ${prop.dormitorios === 1 ? 'dormitorio' : 'dormitorios'}` : ''
+  const titulo = `${TIPO_OG[prop.tipo] ?? prop.tipo}${dorm} ${op}${prop.barrio?.trim() ? ` — ${prop.barrio.trim()}` : ''}`
+  const miles = (n: number) => Math.round(n).toLocaleString('es-AR')
+  const precio = prop.enVenta && prop.valorVenta ? `U$S ${miles(prop.valorVenta)}` : prop.enAlquiler && prop.alquilerBase ? `$${miles(prop.alquilerBase)}/mes` : ''
+  const desc = [precio, `${prop.direccion}, Posadas`, prop.descripcion?.slice(0, 120)].filter(Boolean).join(' · ')
+  const img = prop.imagenes.length ? `${SITIO}/api/public/og/imagen/${prop.id}.jpg` : `${SITIO}/logo-horizontal.svg`
+  res.set('Cache-Control', 'public, max-age=600')
+  res.send(`<!doctype html><html lang="es"><head><meta charset="utf-8">
+<title>${esc(titulo)} | Gutleber &amp; Co.</title>
+<meta name="description" content="${esc(desc)}">
+<meta property="og:site_name" content="Gutleber &amp; Co. Bienes Raíces">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${esc(url)}">
+<meta property="og:title" content="${esc(titulo)}">
+<meta property="og:description" content="${esc(desc)}">
+<meta property="og:image" content="${img}">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="refresh" content="0; url=${esc(url)}">
+</head><body><a href="${esc(url)}">${esc(titulo)}</a></body></html>`)
+})
+
+// Primera foto liviana (1200×630) para la vista previa: WhatsApp no muestra imágenes pesadas
+router.get('/og/imagen/:id.jpg', async (req, res) => {
+  const prop = await prisma.propiedad.findFirst({
+    where: { id: req.params.id, publicadaWeb: true },
+    include: { imagenes: { orderBy: { orden: 'asc' }, take: 1 } },
+  })
+  if (!prop?.imagenes.length) return res.status(404).end()
+  try {
+    const out = await sharp(await leerFoto(prop.imagenes[0].url)).rotate()
+      .resize(1200, 630, { fit: 'cover', position: 'attention' }).jpeg({ quality: 78 }).toBuffer()
+    res.set('Content-Type', 'image/jpeg')
+    res.set('Cache-Control', 'public, max-age=86400')
+    res.send(out)
+  } catch {
+    res.status(500).end()
+  }
+})
 
 router.get('/config', async (_req, res) => {
   const items = await prisma.configSistema.findMany({ where: { clave: { in: CLAVES_PUBLICAS } } })
