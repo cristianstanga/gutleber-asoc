@@ -2,11 +2,11 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapContainer, TileLayer, Marker } from 'react-leaflet'
-import { BedDouble, Bath, Ruler, Car, Calendar, MessageCircle, Check, MapPin, BadgeCheck, Share2, Link2 } from 'lucide-react'
+import { BedDouble, Bath, Ruler, Car, Calendar, MessageCircle, Check, MapPin, Share2, Link2 } from 'lucide-react'
 import { getPropiedad, getConfig, TIPO_LABEL, precioPropiedad, waLink } from '../lib/api'
 import Tour360Viewer from '../components/Tour360Viewer'
 import PropiedadCard from '../components/PropiedadCard'
-import { EMPRESA, tituloPropiedad, idDesdeSlug } from '../lib/empresa'
+import { tituloPropiedad, idDesdeSlug } from '../lib/empresa'
 
 /** 20.66 → "20,66" */
 const fmtM = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
@@ -235,15 +235,6 @@ export default function PropiedadDetalle() {
               className="mt-2 w-full text-xs text-petroleo/60 hover:text-petroleo flex items-center justify-center gap-1.5 py-1">
               {copiado ? <><Check size={13} /> Link copiado</> : <><Link2 size={13} /> Copiar link</>}
             </button>
-            <div className="mt-5 pt-4 border-t border-crema flex items-start gap-3">
-              <BadgeCheck size={20} className="text-petroleo shrink-0 mt-0.5" />
-              <div className="text-xs text-petroleo/70 leading-relaxed">
-                <p className="font-semibold text-petroleo">{EMPRESA.nombre}</p>
-                <p>Corredora responsable: {EMPRESA.responsable}</p>
-                <p>Corredora Pública Inmobiliaria · {EMPRESA.matricula}</p>
-                <p className="mt-1">{EMPRESA.direccion}, {EMPRESA.ciudad}</p>
-              </div>
-            </div>
           </div>
         </aside>
       </div>
