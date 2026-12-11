@@ -13,7 +13,7 @@ Este archivo se carga automáticamente cuando Claude Code trabaja en este proyec
   - El ícono "&" solo **no se usa**: el cliente prefiere el logo completo porque "la gente todavía no entiende el ampersand". Foto de perfil de Instagram: `brand/redes/instagram-perfil/`.
 - **Descriptor**: "Bienes Raíces" (reemplaza a "Negocios Inmobiliarios"; tampoco usar "Inmobiliaria Boutique" ni "Gestión · Inversión · Patrimonio", ambos descartados de antes).
 - **Tokens machine-readable**: `brand/brand.config.json` — usar esto como fuente de verdad al tocar estilos/colores del frontend.
-- **Documento madre**: `brand/manual/Gutleber_Manual_Identidad_Visual.pdf` está **desactualizado** (describe la marca azul anterior) — pendiente de reemplazar.
+- **Documento madre**: `brand/manual/Gutleber_Co_Manual_de_Marca_V2.pdf` (V2.0, 2026-12-11) — actualiza el Manual V1.0 del diseñador (sept. 2026) con el logo v2, negro #121212, Poppins, placas de redes y datos oficiales. El PDF azul de julio se borró.
 
 ## Rebrand del backend (completado 2026-09-19)
 
