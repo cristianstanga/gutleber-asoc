@@ -3,8 +3,26 @@ import {
   propiedadesDisponibles, enviarPropiedadWA,
   enviarFotosPropiedad, enviarVideosPropiedad,
 } from '../services/catalogo-wa'
+import { sincronizarCatalogoMeta, estadoCatalogoMeta } from '../services/catalogo-meta'
 
 const router = Router()
+
+// POST /api/catalogo/meta/sincronizar → deja el catálogo de WhatsApp igual a lo disponible y devuelve el estado
+router.post('/meta/sincronizar', async (_req, res) => {
+  try {
+    const resultado = await sincronizarCatalogoMeta()
+    const estado = await estadoCatalogoMeta().catch(() => [])
+    res.json({ ...resultado, estado })
+  } catch (err: unknown) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Error sincronizando el catálogo' })
+  }
+})
+
+// GET /api/catalogo/meta/estado → revisión de Meta de cada producto
+router.get('/meta/estado', async (_req, res) => {
+  try { res.json(await estadoCatalogoMeta()) }
+  catch (err: unknown) { res.status(500).json({ error: err instanceof Error ? err.message : 'Error' }) }
+})
 
 // GET /api/catalogo/disponibles
 router.get('/disponibles', async (_req, res) => {

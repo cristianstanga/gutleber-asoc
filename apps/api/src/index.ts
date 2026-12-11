@@ -20,6 +20,7 @@ import indicesRouter from './routes/indices'
 import conversacionesRouter from './routes/conversaciones'
 import gastosRouter from './routes/gastos'
 import iaRouter from './routes/ia'
+import { programarSyncCatalogo } from './services/catalogo-meta'
 import catalogoRouter from './routes/catalogo'
 import usuariosRouter from './routes/usuarios'
 import configRouter from './routes/config'
@@ -60,6 +61,11 @@ app.use('/api/webhooks/whatsapp', webhookWhatsappRouter)
 
 // Rutas protegidas
 app.use('/api/dashboard', authMiddleware, dashboardRouter)
+// Catálogo de WhatsApp: tras cualquier cambio en propiedades o contratos se re-sincroniza (agrupado, 30 s)
+app.use(['/api/propiedades', '/api/vinculos'], (req, res, next) => {
+  if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 300) programarSyncCatalogo() })
+  next()
+})
 app.use('/api/propiedades', authMiddleware, propiedadesRouter)
 app.use('/api/personas', authMiddleware, personasRouter)
 app.use('/api/vinculos', authMiddleware, vinculosRouter)

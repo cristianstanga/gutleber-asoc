@@ -5,6 +5,7 @@ import { Building2, MapPin, Ruler, Tag, Pencil, Trash2, Instagram, Images, Chevr
 import { api, formatARS } from '../lib/api'
 import FormPropiedad from '../components/FormPropiedad'
 import ImageUpload from '../components/ImageUpload'
+import CatalogoWhatsApp from '../components/CatalogoWhatsApp'
 
 interface Imagen { id: string; url: string; orden: number }
 interface VideoItem { id: string; url: string; orden: number; titulo?: string }
@@ -732,6 +733,7 @@ export default function Propiedades() {
           </p>
         </div>
         <div className="flex gap-2 shrink-0">
+          <CatalogoWhatsApp />
           <button onClick={abrirNueva} className="btn-primary flex items-center gap-1.5">
             <Building2 size={14} />
             <span className="hidden sm:inline">Nueva</span> propiedad

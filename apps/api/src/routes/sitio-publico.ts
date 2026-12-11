@@ -160,7 +160,8 @@ router.get('/og/imagen/:id.jpg', async (req, res) => {
   if (!prop?.imagenes.length) return res.status(404).end()
   try {
     const out = await sharp(await leerFoto(prop.imagenes[0].url)).rotate()
-      .resize(1200, 630, { fit: 'cover', position: 'attention' }).jpeg({ quality: 78 }).toBuffer()
+      .resize(req.query.cuadrada ? 1080 : 1200, req.query.cuadrada ? 1080 : 630, { fit: 'cover', position: 'attention' })
+      .jpeg({ quality: 80 }).toBuffer()
     res.set('Content-Type', 'image/jpeg')
     res.set('Cache-Control', 'public, max-age=86400')
     res.send(out)
