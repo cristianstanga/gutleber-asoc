@@ -182,6 +182,16 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
   }
 
   // En modo Humano: el mensaje del cliente le llega al equipo por WhatsApp y lo responden deslizándolo
+  // Atención humana "olvidada" (nadie del equipo respondió en las últimas horas): la retoma el agente, sin avisar
+  if (!conv.agenteActivo && await atencionHumanaVencida(conv.id)) {
+    conv = await prisma.conversacion.update({ where: { id: conv.id }, data: { agenteActivo: true } })
+    await prisma.inboxItem.create({
+      data: {
+        canal: 'WHATSAPP', tipo: 'SISTEMA', numero: from, conversacionId: conv.id, leido: true,
+        mensaje: `🤖 Nadie del equipo respondió en ${HORAS_ATENCION_HUMANA} hs: el agente retomó la conversación`,
+      },
+    })
+  }
   if (!conv.agenteActivo && msg.type !== 'reaction') reenviarAlEquipo(conv.id, quien, from, texto, adjunto)
 
   // Foto, video, documento (o audio que no se pudo transcribir): el agente solo lee texto → acuse y aviso
@@ -270,6 +280,25 @@ async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: str
     logger.error({ err }, `❌ No se pudo bajar el adjunto (${tipo})`)
     return null
   }
+}
+
+// ── Atención humana: vence si el equipo no responde ──────────────────────────
+const HORAS_ATENCION_HUMANA = 4
+/** true si la conversación está en manos del equipo pero nadie respondió/la tomó en las últimas horas */
+async function atencionHumanaVencida(convId: string): Promise<boolean> {
+  const ultimo = await prisma.inboxItem.findFirst({
+    where: {
+      conversacionId: convId,
+      OR: [
+        { tipo: 'SALIENTE', autor: { not: null } },            // respuesta de alguien del equipo
+        { tipo: 'SISTEMA', mensaje: { startsWith: '🙋' } },     // la tomaron o el agente la derivó
+      ],
+    },
+    orderBy: { createdAt: 'desc' },
+    select: { createdAt: true },
+  })
+  if (!ultimo) return true
+  return Date.now() - ultimo.createdAt.getTime() > HORAS_ATENCION_HUMANA * 60 * 60_000
 }
 
 // ── Puente WhatsApp con el equipo ─────────────────────────────────────────────

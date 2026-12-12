@@ -155,11 +155,19 @@ router.post('/:id/audio', subirAudio.single('audio'), async (req: AuthRequest, r
 })
 
 // Toggle agente IA
-router.patch('/:id/agente', async (req, res) => {
+router.patch('/:id/agente', async (req: AuthRequest, res) => {
   const { activo } = req.body
   const conv = await prisma.conversacion.update({
     where: { id: req.params.id },
     data: { agenteActivo: !!activo },
+  })
+  // Queda registrado quién tomó o devolvió la conversación (y desde cuándo atiende una persona)
+  const autor = (await nombreOperador(req)) ?? 'El equipo'
+  await prisma.inboxItem.create({
+    data: {
+      canal: 'WHATSAPP', tipo: 'SISTEMA', numero: conv.numero, conversacionId: conv.id, leido: true, autor,
+      mensaje: activo ? `🤖 ${autor} le devolvió la conversación al agente` : `🙋 ${autor} tomó la conversación`,
+    },
   })
   res.json(conv)
 })
