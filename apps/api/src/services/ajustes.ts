@@ -120,9 +120,9 @@ export async function generarPropuestas(): Promise<number> {
 
     const quien = `${v.propiedad.direccion} (${v.persona.nombre} ${v.persona.apellido ?? ''})`.replace(/\s+\)/, ')')
     if (porcentaje === null) {
-      await alertarOperadores(`no se pudo calcular el ajuste de ${quien} del ${fechaCorta(fechaAjuste)} por ${v.indice}: ${detalle}. Cargá el porcentaje en Ajuste de índices`)
+      await alertarOperadores(`no se pudo calcular el ajuste de ${quien} del ${fechaCorta(fechaAjuste)} por ${v.indice}: ${detalle}. Cargá el porcentaje en Ajuste de índices`, { url: '/indices' })
     } else if (atrasado) {
-      await alertarOperadores(`el ajuste de ${quien} figuraba para el ${fechaCorta(fechaAjuste)} y está atrasado. Sugerido ${fmtPct(porcentaje)} por ${v.indice}, de ${formatARS(v.alquilerActual || 0)} a ${formatARS(Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100)))}. No se aplica solo: revisalo en Ajuste de índices`)
+      await alertarOperadores(`el ajuste de ${quien} figuraba para el ${fechaCorta(fechaAjuste)} y está atrasado. Sugerido ${fmtPct(porcentaje)} por ${v.indice}, de ${formatARS(v.alquilerActual || 0)} a ${formatARS(Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100)))}. No se aplica solo: revisalo en Ajuste de índices`, { url: '/indices' })
     } else {
       const nuevo = Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100))
       await alertarOperadores(
@@ -148,7 +148,7 @@ export async function aplicarPropuestasVencidas(): Promise<number> {
     const minimo = sumarDias(new Date(Date.UTC(p.createdAt.getUTCFullYear(), p.createdAt.getUTCMonth(), p.createdAt.getUTCDate())), DIAS_REVISION_MIN)
     if (minimo > hoy) {
       await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { aplicarEl: minimo } })
-      await alertarOperadores(`el ajuste de ${p.vinculo.propiedad.direccion} (${fmtPct(p.porcentaje!)}) se aplica solo el ${fechaCorta(minimo)}, para que tengas tiempo de revisarlo en Ajuste de índices`)
+      await alertarOperadores(`el ajuste de ${p.vinculo.propiedad.direccion} (${fmtPct(p.porcentaje!)}) se aplica solo el ${fechaCorta(minimo)}, para que tengas tiempo de revisarlo en Ajuste de índices`, { url: '/indices' })
       continue
     }
     // Si el contrato ya avanzó de fecha (alguien lo ajustó a mano), la propuesta quedó vieja
@@ -160,7 +160,7 @@ export async function aplicarPropuestasVencidas(): Promise<number> {
       const r = await aplicarAjuste(p.vinculoId, p.porcentaje!)
       await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'APLICADA', aplicadaAt: new Date() } })
       aplicadas++
-      await alertarOperadores(`se aplicó el ajuste de ${p.vinculo.propiedad.direccion}: ${fmtPct(p.porcentaje!)}, de ${formatARS(r.montoAnterior)} a ${formatARS(r.nuevoMonto)}. ${r.avisado ? 'Ya se le avisó al inquilino' : 'El inquilino NO tiene WhatsApp cargado: avisale vos'}`)
+      await alertarOperadores(`se aplicó el ajuste de ${p.vinculo.propiedad.direccion}: ${fmtPct(p.porcentaje!)}, de ${formatARS(r.montoAnterior)} a ${formatARS(r.nuevoMonto)}. ${r.avisado ? 'Ya se le avisó al inquilino' : 'El inquilino NO tiene WhatsApp cargado: avisale vos'}`, { url: '/indices' })
     } catch (err) {
       logger.error({ err, propuesta: p.id }, '❌ Error aplicando propuesta de ajuste')
     }

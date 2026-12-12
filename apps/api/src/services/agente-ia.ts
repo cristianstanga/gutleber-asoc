@@ -503,6 +503,8 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
     const disculpa = 'Gracias por escribirnos 🙌 En breve te responde una persona del equipo. — Gutleber & Co.'
     sendText(numeroDestino, disculpa).catch(() => {})
     prisma.inboxItem.create({ data: { canal: 'WHATSAPP', mensaje: disculpa, tipo: 'SALIENTE', numero: numeroDestino, conversacionId, leido: true } }).catch(() => {})
-    alertarOperadores(`el agente no pudo responder a ${numeroDestino}. Respondele desde el CRM`).catch(() => {})
+    alertarOperadores(`el agente no pudo responder a ${numeroDestino}. Respondé deslizando este mensaje para escribirle`, {
+      tipo: 'agente', titulo: '⚠️ El agente no pudo responder', url: `/inbox?c=${conversacionId}`, conversacionId,
+    }).catch(() => {})
   }
 }

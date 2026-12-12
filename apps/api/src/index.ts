@@ -18,6 +18,7 @@ import inboxRouter from './routes/inbox'
 import whatsappRouter from './routes/whatsapp'
 import indicesRouter from './routes/indices'
 import conversacionesRouter from './routes/conversaciones'
+import pushRouter from './routes/push'
 import gastosRouter from './routes/gastos'
 import iaRouter from './routes/ia'
 import { programarSyncCatalogo } from './services/catalogo-meta'
@@ -74,6 +75,7 @@ app.use('/api/inbox', authMiddleware, inboxRouter)
 app.use('/api/whatsapp', authMiddleware, whatsappRouter)
 app.use('/api/indices', authMiddleware, indicesRouter)
 app.use('/api/conversaciones', authMiddleware, conversacionesRouter)
+app.use('/api/push', authMiddleware, requireAdminOrOperador, pushRouter)
 app.use('/api/gastos', authMiddleware, gastosRouter)
 app.use('/api/ia', authMiddleware, iaRouter)
 app.use('/api/catalogo', authMiddleware, catalogoRouter)

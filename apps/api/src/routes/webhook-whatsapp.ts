@@ -1,9 +1,11 @@
 import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
-import { sendText, descargarMediaMeta } from '../services/whatsapp-meta'
+import { sendText, descargarMediaMeta, sendAudioUrl, sendImageUrl, sendVideoUrl, sendDocumentUrl, sendReaction } from '../services/whatsapp-meta'
+import { transcribirAudio } from '../services/transcripcion'
 import { guardarBuffer } from '../services/upload'
-import { alertarOperadores } from '../services/alertas-operador'
+import { alertarOperadores, getOperadores, marcarOperadorActivo } from '../services/alertas-operador'
+import { notificarEquipo } from '../services/push'
 import { EtapaConversacion, type Persona } from '@prisma/client'
 
 const router = Router()
@@ -59,6 +61,21 @@ router.post('/', async (req, res) => {
 async function handleIncoming(msg: Record<string, unknown>, contact?: Record<string, unknown>) {
   const from = msg.from as string
   const pushName = (contact?.profile as Record<string, unknown>)?.name as string | undefined || null
+
+  // Puente: Cintia/Cristian responden desde SU WhatsApp a un aviso → le llega al cliente desde el oficial
+  if (esOperador(from)) {
+    marcarOperadorActivo(from)
+    const citado = (msg.context as { id?: string } | undefined)?.id
+    const puente = citado ? await prisma.mensajePuente.findUnique({ where: { wamid: citado } }) : null
+    if (puente) {
+      await responderDesdeWhatsApp(puente.conversacionId, msg, from).catch(async (err) => {
+        logger.error({ err }, '❌ Puente: no se pudo reenviar al cliente')
+        await sendText(from, `⚠️ No se pudo enviar tu respuesta al cliente: ${err instanceof Error ? err.message : err}`).catch(() => {})
+      })
+      return
+    }
+  }
+
   let texto =
     msg.type === 'text'
       ? (msg.text as Record<string, unknown>)?.body as string
@@ -67,6 +84,11 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
   // Adjuntos: se guarda una copia para verlos/escucharlos en el CRM
   const adjunto = await guardarAdjunto(msg)
   if (adjunto?.caption) texto = adjunto.caption
+  let transcripto = false
+  if (adjunto?.tipo === 'audio' && adjunto.buffer) {
+    const t = await transcribirAudio(adjunto.buffer, adjunto.mime)
+    if (t) { texto = `🎤 (audio) ${t}`; transcripto = true }
+  }
   if (msg.type === 'location') {
     const loc = msg.location as { latitude?: number; longitude?: number; name?: string; address?: string } | undefined
     if (loc?.latitude != null) texto = `📍 Ubicación${loc.name ? `: ${loc.name}` : ''} — https://maps.google.com/?q=${loc.latitude},${loc.longitude}`
@@ -127,6 +149,11 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
         mensaje: `🛍️ Llegó desde el catálogo: ${propCatalogo.direccion}`,
       },
     })
+    // Solo al teléfono (no por WhatsApp): consulta nueva desde el catálogo
+    notificarEquipo({
+      tipo: 'catalogo', titulo: '🛍️ Consulta desde el catálogo',
+      cuerpo: `${pushName || from} pregunta por ${propCatalogo.direccion}`, url: `/inbox?c=${conv.id}`,
+    }).catch(() => {})
     if (texto && texto !== '[media]') texto = `(Consulta desde el catálogo de WhatsApp por la propiedad de ${propCatalogo.direccion}) ${texto}`
   }
 
@@ -145,17 +172,20 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
 
   const quien = persona ? `${persona.nombre} ${persona.apellido ?? ''}`.trim() : (pushName || from)
 
-  // En modo Humano: avisar a Cintia/Cristian que les escribieron (como mucho un aviso cada 10 min por chat)
-  if (!conv.agenteActivo) avisarModoHumano(conv.id, quien, from, texto, adjunto?.tipo)
+  // En modo Humano: el mensaje del cliente le llega al equipo por WhatsApp y lo responden deslizándolo
+  if (!conv.agenteActivo && msg.type !== 'reaction') reenviarAlEquipo(conv.id, quien, from, texto, adjunto)
 
-  // Foto, audio, documento, ubicación, sticker: el agente solo lee texto → acuse de recibo y aviso a Cintia
-  if (!texto || texto === '[media]' || (adjunto && !adjunto.caption)) {
+  // Foto, video, documento (o audio que no se pudo transcribir): el agente solo lee texto → acuse y aviso
+  if (!texto || texto === '[media]' || (adjunto && !adjunto.caption && !transcripto)) {
     const tipo = String(msg.type ?? 'archivo')
     if (tipo === 'reaction' || tipo === 'sticker') return // un 👍 o un sticker no necesitan respuesta ni aviso
     const nombreTipo: Record<string, string> = { image: 'una foto', audio: 'un audio', video: 'un video', document: 'un documento', location: 'una ubicación', sticker: 'un sticker' }
     if (conv.agenteActivo) {
-      alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'} por WhatsApp. Lo podés ver o escuchar en el CRM`).catch(() => {})
-      const r = 'Recibimos tu mensaje 🙌 Por este medio leemos solo texto, así que en breve te responde una persona del equipo. Si querés, también podés escribirnos tu consulta. — Gutleber & Co.'
+      alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'}. Respondé deslizando este mensaje para escribirle`, {
+        tipo: 'adjunto', titulo: `${tipo === 'audio' ? '🎤' : '📎'} ${quien}`, url: `/inbox?c=${conv.id}`,
+        conversacionId: conv.id, adjunto: adjunto ? { tipo: adjunto.tipo, url: adjunto.url } : undefined,
+      }).catch(() => {})
+      const r = `Recibimos tu ${tipo === 'audio' ? 'audio' : tipo === 'image' ? 'foto' : 'archivo'} 🙌 En breve lo revisa una persona del equipo y te responde. — Gutleber & Co.`
       await sendText(from, r).then(() => saveOutgoing(conv!.id, from, r)).catch(err => logger.error({ err }, '❌ Acuse de media'))
     }
     return
@@ -217,7 +247,7 @@ const EXT: Record<string, string> = {
   'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr',
   'video/mp4': 'mp4', 'video/3gpp': '3gp', 'application/pdf': 'pdf',
 }
-async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: string; url: string; caption?: string } | null> {
+async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: string; url: string; caption?: string; buffer?: Buffer; mime: string } | null> {
   const tipo = String(msg.type ?? '')
   if (!['image', 'audio', 'video', 'document'].includes(tipo)) return null
   const datos = msg[tipo] as { id?: string; caption?: string; filename?: string } | undefined
@@ -226,22 +256,81 @@ async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: str
     const { buffer, mime } = await descargarMediaMeta(datos.id)
     const base = mime.split(';')[0].trim()
     const ext = EXT[base] ?? (datos.filename?.split('.').pop() || 'bin')
-    return { tipo, url: guardarBuffer(buffer, ext), caption: datos.caption?.trim() || undefined }
+    return { tipo, url: guardarBuffer(buffer, ext), caption: datos.caption?.trim() || undefined, buffer, mime: base }
   } catch (err) {
     logger.error({ err }, `❌ No se pudo bajar el adjunto (${tipo})`)
     return null
   }
 }
 
-// ── Aviso cuando escriben en una conversación atendida por una persona ───────
-const ultimoAvisoHumano = new Map<string, number>()
-function avisarModoHumano(convId: string, quien: string, from: string, texto: string, adjunto?: string) {
-  const ahora = Date.now()
-  if (ahora - (ultimoAvisoHumano.get(convId) ?? 0) < 10 * 60_000) return
-  ultimoAvisoHumano.set(convId, ahora)
-  const que = adjunto ? { image: 'una foto', audio: 'un audio', video: 'un video', document: 'un documento' }[adjunto] ?? 'un archivo' : null
-  const resumen = que ? `mandó ${que}` : `escribió: "${(texto || '').slice(0, 120)}"`
-  alertarOperadores(`${quien} (${from}) ${resumen}. Está en atención humana: respondele desde el CRM`).catch(() => {})
+// ── Puente WhatsApp con el equipo ─────────────────────────────────────────────
+const ultimos10 = (n: string) => n.replace(/\D/g, '').slice(-10)
+function esOperador(numero: string): boolean {
+  return getOperadores().some((o) => ultimos10(o) === ultimos10(numero))
+}
+
+/** Conversación en atención humana: cada mensaje del cliente le llega al equipo por WhatsApp */
+function reenviarAlEquipo(convId: string, quien: string, from: string, texto: string, adjunto?: { tipo: string; url: string } | null) {
+  const que = adjunto && (!texto || texto === '[media]')
+    ? ({ image: 'mandó una foto', audio: 'mandó un audio', video: 'mandó un video', document: 'mandó un documento' }[adjunto.tipo] ?? 'mandó un archivo')
+    : `escribió: "${(texto || '').slice(0, 300)}"`
+  alertarOperadores(`💬 ${quien} (${from}) ${que}. Respondé deslizando este mensaje`, {
+    tipo: adjunto ? 'adjunto' : 'humano', titulo: `💬 ${quien}`, url: `/inbox?c=${convId}`,
+    conversacionId: convId, adjunto: adjunto ? { tipo: adjunto.tipo, url: adjunto.url } : undefined,
+  }).catch(() => {})
+}
+
+/** Nombre de quien responde (para la firma): la persona cargada con ese número, o "Equipo" */
+async function nombreDelOperador(numero: string): Promise<string> {
+  const personas = await prisma.persona.findMany({ where: { whatsapp: { not: null } }, select: { nombre: true, whatsapp: true } })
+  return personas.find((p) => p.whatsapp && ultimos10(p.whatsapp) === ultimos10(numero))?.nombre?.split(' ')[0] ?? 'Equipo'
+}
+
+/** Cintia/Cristian respondieron un aviso desde su WhatsApp: se le manda al cliente desde el oficial */
+async function responderDesdeWhatsApp(convId: string, msg: Record<string, unknown>, operador: string) {
+  const conv = await prisma.conversacion.findUnique({ where: { id: convId } })
+  if (!conv) throw new Error('la conversación ya no existe')
+  const destino = (conv.jid?.endsWith('@lid') && conv.telefonoReal) ? conv.telefonoReal : (conv.telefonoReal || conv.numero)
+  const autor = await nombreDelOperador(operador)
+  const msgId = msg.id as string
+  const tipo = String(msg.type)
+  const textoOp = tipo === 'text' ? String((msg.text as { body?: string })?.body ?? '').trim() : ''
+
+  // "#bot": le devuelve la conversación al agente
+  if (/^#(bot|agente)$/i.test(textoOp)) {
+    await prisma.conversacion.update({ where: { id: convId }, data: { agenteActivo: true } })
+    await prisma.inboxItem.create({ data: { canal: 'WHATSAPP', tipo: 'SISTEMA', numero: conv.numero, conversacionId: convId, leido: true, mensaje: `🤖 ${autor} le devolvió la conversación al agente` } })
+    await sendReaction(operador, msgId, '🤖').catch(() => {})
+    return
+  }
+
+  let guardado: { mensaje: string; mediaTipo?: string; mediaUrl?: string }
+  if (tipo === 'text') {
+    if (!textoOp) return
+    await sendText(destino, `${textoOp}\n\n— ${autor}, Gutleber & Co.`)
+    guardado = { mensaje: `${textoOp}\n\n— ${autor}, Gutleber & Co.` }
+  } else if (['audio', 'image', 'video', 'document'].includes(tipo)) {
+    const adj = await guardarAdjunto(msg)
+    if (!adj) throw new Error('no se pudo leer el archivo')
+    if (tipo === 'audio') await sendAudioUrl(destino, adj.url)
+    else if (tipo === 'image') await sendImageUrl(destino, adj.url, adj.caption)
+    else if (tipo === 'video') await sendVideoUrl(destino, adj.url, adj.caption)
+    else await sendDocumentUrl(destino, adj.url, String((msg.document as { filename?: string })?.filename ?? 'documento'), adj.caption)
+    guardado = { mensaje: adj.caption || ETIQUETA_ADJUNTO[tipo] || '[media]', mediaTipo: tipo, mediaUrl: adj.url }
+  } else {
+    await sendText(operador, 'Ese tipo de mensaje no se puede reenviar. Mandá texto, audio, foto o documento.').catch(() => {})
+    return
+  }
+
+  await prisma.inboxItem.create({
+    data: {
+      canal: 'WHATSAPP', tipo: 'SALIENTE', numero: conv.numero, conversacionId: convId, personaId: conv.personaId,
+      leido: true, autor, mensaje: guardado.mensaje, mediaTipo: guardado.mediaTipo ?? null, mediaUrl: guardado.mediaUrl ?? null,
+    },
+  })
+  // Respondió una persona: el agente se pausa en esta conversación (con "#bot" se le devuelve)
+  await prisma.conversacion.update({ where: { id: convId }, data: { agenteActivo: false, ultimoMensaje: new Date() } })
+  await sendReaction(operador, msgId, '✅').catch(() => {})
 }
 
 // Etapas en las que la conversación está en modo consulta con el agente de ventas

@@ -336,6 +336,7 @@ model Usuario {
   activo    Boolean    @default(true)
   personaId String?
   persona   Persona?   @relation("UsuarioPersona", fields: [personaId], references: [id])
+  pushSuscripciones PushSuscripcion[]
   createdAt DateTime   @default(now())
   updatedAt DateTime   @updatedAt
 }
@@ -347,6 +348,29 @@ model PasswordResetToken {
   expiresAt DateTime
   usedAt    DateTime?
   createdAt DateTime @default(now())
+}
+
+/// Teléfono/navegador que recibe notificaciones push del panel (app instalada)
+model PushSuscripcion {
+  id        String   @id @default(cuid())
+  usuarioId String
+  usuario   Usuario  @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  prefs     Json?    // { humano: true, adjunto: true, visita: true, catalogo: true, agente: true, sistema: true }
+  equipo    String?  // descripción del dispositivo (iPhone, Mac…)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Puente WhatsApp: avisos/reenvíos que el equipo recibe en su WhatsApp. Si responden a uno de
+/// estos mensajes, la respuesta se le manda al cliente de esa conversación desde el número oficial.
+model MensajePuente {
+  id             String   @id @default(cuid())
+  wamid          String   @unique
+  conversacionId String
+  createdAt      DateTime @default(now())
 }
 
 model ConfigSistema {

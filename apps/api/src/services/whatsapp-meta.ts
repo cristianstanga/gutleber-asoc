@@ -113,10 +113,23 @@ async function metaPost(endpoint: string, bodyOriginal: object): Promise<Record<
   return data
 }
 
-export async function sendText(to: string, message: string): Promise<void> {
+/** id del mensaje que devuelve Meta (wamid…) */
+function idDe(r: Record<string, unknown>): string | undefined {
+  return (r.messages as { id?: string }[] | undefined)?.[0]?.id
+}
+
+/** Reacción (emoji) a un mensaje: se usa para confirmarle al equipo que su respuesta salió */
+export async function sendReaction(to: string, messageId: string, emoji: string): Promise<void> {
+  await metaPost('messages', {
+    messaging_product: 'whatsapp', recipient_type: 'individual', to: toMetaPhone(to),
+    type: 'reaction', reaction: { message_id: messageId, emoji },
+  })
+}
+
+export async function sendText(to: string, message: string): Promise<string | undefined> {
   const phone = toMetaPhone(to)
   logger.info(`📤 Meta WA → ${phone}`)
-  await metaPost('messages', {
+  const r = await metaPost('messages', {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to: phone,
@@ -124,12 +137,13 @@ export async function sendText(to: string, message: string): Promise<void> {
     text: { body: message, preview_url: false },
   })
   logger.info(`✅ Meta WA texto enviado a ${phone}`)
+  return idDe(r)
 }
 
 /** Envía un audio (nota de voz: ogg/opus) por link público */
-export async function sendAudioUrl(to: string, url: string): Promise<void> {
+export async function sendAudioUrl(to: string, url: string): Promise<string | undefined> {
   const phone = toMetaPhone(to)
-  await metaPost('messages', {
+  const r = await metaPost('messages', {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to: phone,
@@ -137,6 +151,7 @@ export async function sendAudioUrl(to: string, url: string): Promise<void> {
     audio: { link: url },
   })
   logger.info(`✅ Meta WA audio enviado a ${phone}`)
+  return idDe(r)
 }
 
 /** Baja un adjunto entrante (foto, audio, video, documento) a partir de su id de Meta */
@@ -150,9 +165,9 @@ export async function descargarMediaMeta(mediaId: string): Promise<{ buffer: Buf
   return { buffer: Buffer.from(await r.arrayBuffer()), mime: meta.mime_type ?? 'application/octet-stream' }
 }
 
-export async function sendImageUrl(to: string, url: string, caption?: string): Promise<void> {
+export async function sendImageUrl(to: string, url: string, caption?: string): Promise<string | undefined> {
   const phone = toMetaPhone(to)
-  await metaPost('messages', {
+  const r = await metaPost('messages', {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to: phone,
@@ -160,11 +175,12 @@ export async function sendImageUrl(to: string, url: string, caption?: string): P
     image: { link: url, caption: caption || '' },
   })
   logger.info(`✅ Meta WA imagen enviada a ${phone}`)
+  return idDe(r)
 }
 
-export async function sendVideoUrl(to: string, url: string, caption?: string): Promise<void> {
+export async function sendVideoUrl(to: string, url: string, caption?: string): Promise<string | undefined> {
   const phone = toMetaPhone(to)
-  await metaPost('messages', {
+  const r = await metaPost('messages', {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to: phone,
@@ -172,11 +188,12 @@ export async function sendVideoUrl(to: string, url: string, caption?: string): P
     video: { link: url, caption: caption || '' },
   })
   logger.info(`✅ Meta WA video enviado a ${phone}`)
+  return idDe(r)
 }
 
-export async function sendDocumentUrl(to: string, url: string, filename: string, caption?: string): Promise<void> {
+export async function sendDocumentUrl(to: string, url: string, filename: string, caption?: string): Promise<string | undefined> {
   const phone = toMetaPhone(to)
-  await metaPost('messages', {
+  const r = await metaPost('messages', {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to: phone,
@@ -184,6 +201,7 @@ export async function sendDocumentUrl(to: string, url: string, filename: string,
     document: { link: url, filename, caption: caption || '' },
   })
   logger.info(`✅ Meta WA documento enviado a ${phone}`)
+  return idDe(r)
 }
 
 export async function sendPDF(to: string, buffer: Buffer, filename: string): Promise<void> {
@@ -213,10 +231,10 @@ export async function sendTemplate(
   to: string,
   name: string,
   bodyParams: string[]
-): Promise<void> {
+): Promise<string | undefined> {
   const phone = toMetaPhone(to)
   logger.info(`📤 Meta WA template "${name}" → ${phone}`)
-  await metaPost('messages', {
+  const r = await metaPost('messages', {
     messaging_product: 'whatsapp',
     recipient_type: 'individual',
     to: phone,
@@ -233,4 +251,5 @@ export async function sendTemplate(
     },
   })
   logger.info(`✅ Meta WA template "${name}" enviado a ${phone}`)
+  return idDe(r)
 }

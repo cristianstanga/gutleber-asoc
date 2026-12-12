@@ -403,7 +403,7 @@ export default function Inbox() {
                         {m.mediaTipo === 'document' && (
                           <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="underline text-sm">📄 Abrir documento</a>
                         )}
-                        {m.mediaTipo !== 'audio' && !/^(📷 Foto|🎬 Video|📄 Documento)$/.test(m.mensaje) && (
+                        {!/^(📷 Foto|🎬 Video|📄 Documento|🎤 Audio)$/.test(m.mensaje) && (
                           <p className="text-sm whitespace-pre-wrap leading-relaxed">{m.mensaje}</p>
                         )}
                       </div>
