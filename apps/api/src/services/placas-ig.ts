@@ -145,6 +145,8 @@ export async function leerFoto(url: string): Promise<Buffer> {
 const FORMATOS = {
   feed: { h: 1350, arriba: 0, abajo: 64 },
   historia: { h: 1920, arriba: 200, abajo: 250 },
+  /** Catálogo de WhatsApp: cuadrada (WhatsApp muestra las miniaturas recortadas al cuadrado) */
+  cuadrada: { h: 1080, arriba: -30, abajo: 20 },
 } as const
 type Formato = keyof typeof FORMATOS
 
@@ -401,6 +403,12 @@ export async function generarPortadaIG(d: DatosPlacasIG, op: OpcionesPlacasIG = 
 /** Una foto del carrusel, limpia con el logo (4:5) */
 export async function generarFotoIG(url: string): Promise<Buffer> {
   return fotoLimpia(await leerFoto(url))
+}
+
+/** Portada cuadrada (1080×1080) para el catálogo de WhatsApp */
+export async function generarPortadaCuadradaIG(d: DatosPlacasIG, op: OpcionesPlacasIG = {}): Promise<Buffer> {
+  if (d.fotos.length === 0) throw new Error('La propiedad no tiene fotos')
+  return portada(d, await leerFoto(d.fotos[0]), op, 'cuadrada')
 }
 
 /** Historia 9:16 (1080×1920): la misma portada, adaptada a las zonas seguras de historias */

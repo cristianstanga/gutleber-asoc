@@ -15,6 +15,7 @@ import { TipoVinculo } from '@prisma/client'
 import { CLAVES_CONFIG, DEFAULTS } from './config'
 import sharp from 'sharp'
 import { leerFoto } from '../services/placas-ig'
+import { generarTarjetaCuadrada } from '../services/tarjeta'
 
 const router = Router()
 
@@ -162,6 +163,23 @@ router.get('/og/imagen/:id.jpg', async (req, res) => {
     const out = await sharp(await leerFoto(prop.imagenes[0].url)).rotate()
       .resize(req.query.cuadrada ? 1080 : 1200, req.query.cuadrada ? 1080 : 630, { fit: 'cover', position: 'attention' })
       .jpeg({ quality: 80 }).toBuffer()
+    res.set('Content-Type', 'image/jpeg')
+    res.set('Cache-Control', 'public, max-age=86400')
+    res.send(out)
+  } catch {
+    res.status(500).end()
+  }
+})
+
+// Imagen principal del catálogo de WhatsApp: la portada con el diseño de Instagram, cuadrada
+router.get('/catalogo/imagen/:id.jpg', async (req, res) => {
+  const prop = await prisma.propiedad.findFirst({
+    where: { id: req.params.id, publicadaWeb: true },
+    include: { imagenes: { orderBy: { orden: 'asc' }, take: 1 } },
+  })
+  if (!prop?.imagenes.length) return res.status(404).end()
+  try {
+    const out = await generarTarjetaCuadrada(prop, prop.imagenes[0].url)
     res.set('Content-Type', 'image/jpeg')
     res.set('Cache-Control', 'public, max-age=86400')
     res.send(out)
