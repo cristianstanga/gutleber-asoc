@@ -307,17 +307,25 @@ router.patch('/:id/marcar-pagado', async (req, res) => {
     } else {
       const tel = destinoWA(propietarioPersona.whatsapp)!
       const nombre = propietarioPersona.nombre
-      const montoTotal = pago.monto  // alquiler base — sin extras que quedan en la inmobiliaria
       const fmt = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
+      // Lo que corresponde al propietario: alquiler + cargos/descuentos que son suyos (no los de la inmobiliaria).
+      // Si hubo ajustes, se detallan: "$866.000 (alquiler $900.000 · Arreglo tablero −$34.000)"
+      const conceptosProp = ((pago.conceptosExtra as { descripcion: string; monto: number; esInmobiliaria?: boolean }[] | null) ?? [])
+        .filter((c) => !c.esInmobiliaria && Number(c.monto))
+      const montoTotal = pago.monto + conceptosProp.reduce((s, c) => s + Number(c.monto), 0)
+      const detalle = conceptosProp.length
+        ? ` (alquiler ${fmt(pago.monto)} · ${conceptosProp.map((c) => `${c.descripcion?.trim() || (Number(c.monto) < 0 ? 'Descuento' : 'Cargo')} ${Number(c.monto) < 0 ? '−' : '+'}${fmt(Math.abs(Number(c.monto)))}`).join(' · ')})`
+        : ''
+      const montoTexto = `${fmt(montoTotal)}${detalle}`
       const fecha = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })
       const dir = pago.propiedad?.direccion ?? ''
       logger.info({ tel, nombre }, '📤 Enviando WA pago_cobrado al propietario')
-      sendTemplate(tel, 'gutleber_pago_cobrado', [nombre, dir, fecha, fmt(montoTotal)])
+      sendTemplate(tel, 'gutleber_pago_cobrado', [nombre, dir, fecha, montoTexto])
         .catch((err) => {
           logger.warn({ err: String(err) }, '⚠️ Template pago_cobrado falló — intentando texto libre')
           const msg =
             `✅ *Hola ${nombre}, se cobró el alquiler*\n\n` +
-            `📍 ${dir}\n📅 ${fecha}\n💰 *${fmt(montoTotal)}*\n\n` +
+            `📍 ${dir}\n📅 ${fecha}\n💰 *${fmt(montoTotal)}*${detalle}\n\n` +
             `En breve procesamos la liquidación.\n_Gutleber & Co._`
           sendMetaText(tel, msg).catch((e) => logger.error({ err: String(e) }, '❌ Fallback texto libre también falló'))
         })
@@ -377,14 +385,19 @@ router.patch('/:id/pagar-propietario', async (req, res) => {
       const fecha = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })
       const nombre = propietarioPersona.nombre
       const dir = pago.propiedad?.direccion ?? ''
+      // Cargos/descuentos del propietario: se muestran junto al alquiler para que la cuenta cierre a la vista
+      const ajustesProp = ((pago.conceptosExtra as ConceptoExtra[] | null) ?? []).filter((c) => !c.esInmobiliaria && Number(c.monto))
+      const alquilerTexto = fmt(pago.monto) + (ajustesProp.length
+        ? ` (${ajustesProp.map((c) => `${c.descripcion?.trim() || (Number(c.monto) < 0 ? 'Descuento' : 'Cargo')} ${Number(c.monto) < 0 ? '−' : '+'}${fmt(Math.abs(Number(c.monto)))}`).join(' · ')})`
+        : '')
       logger.info({ tel, nombre }, '📤 Enviando WA transferencia al propietario')
-      sendTemplate(tel, 'gutleber_transferencia', [nombre, dir, fecha, fmt(pago.monto), String(honorariosPct), fmt(honorarios), fmt(totalTransferir)])
+      sendTemplate(tel, 'gutleber_transferencia', [nombre, dir, fecha, alquilerTexto, String(honorariosPct), fmt(honorarios), fmt(totalTransferir)])
         .catch((err) => {
           logger.warn({ err: String(err) }, '⚠️ Template transferencia falló — intentando texto libre')
           const msg =
             `💸 *Hola ${nombre}, transferencia procesada*\n\n` +
             `📍 ${dir}\n📅 ${fecha}\n\n` +
-            `Alquiler: ${fmt(pago.monto)}\nHonorarios (${honorariosPct}%): -${fmt(honorarios)}\n` +
+            `Alquiler: ${alquilerTexto}\nHonorarios (${honorariosPct}%): -${fmt(honorarios)}\n` +
             `━━━━━━━━━━━\n*Total transferido: ${fmt(totalTransferir)}*\n\n_Gutleber & Co._`
           sendMetaText(tel, msg).catch((e) => logger.error({ err: String(e) }, '❌ Fallback texto libre también falló'))
         })
