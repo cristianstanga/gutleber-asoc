@@ -47,7 +47,7 @@ async function propiedadesParaCatalogo() {
   const props = await prisma.propiedad.findMany({
     where: { publicadaWeb: true, OR: [{ enAlquiler: true }, { enVenta: true }] },
     include: {
-      imagenes: { orderBy: { orden: 'asc' }, take: 1 },
+      imagenes: { orderBy: { orden: 'asc' }, take: 19 },
       vinculos: { where: { activo: true }, select: { tipo: true } },
     },
   })
@@ -91,9 +91,10 @@ function producto(p: Prop) {
     price: vta ? `${Math.round(p.valorVenta!)}.00 USD` : `${Math.round(p.alquilerBase!)}.00 ARS`,
     link: `${SITIO}/propiedad/${slugify(titulo)}-${p.id}`,
     // Principal: la placa con el diseño de Instagram (v= fuerza a Meta a bajarla de nuevo si cambia algo).
-    // Adicional: la foto sola.
+    // Adicionales: todas las fotos de la propiedad.
     image_link: `${SITIO}/api/public/catalogo/imagen/${p.id}.jpg?v=${p.updatedAt.getTime()}`,
-    additional_image_link: [`${SITIO}/api/public/og/imagen/${p.id}.jpg?cuadrada=1`],
+    // Después de la placa, todas las fotos en el orden del sistema (Meta acepta hasta 20 imágenes en total)
+    additional_image_link: p.imagenes.map((i) => (i.url.startsWith('http') ? i.url : `${SITIO}${i.url}`)),
     brand: 'Gutleber & Co.',
   }
 }
