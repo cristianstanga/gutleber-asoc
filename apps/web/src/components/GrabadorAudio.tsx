@@ -23,7 +23,10 @@ export default function GrabadorAudio({ convId, onEnviado, onError }: {
   async function empezar() {
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
-      const tipo = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t))
+      // iPhone (Safari) graba bien en mp4; la compu en webm/opus
+      const esIOS = /iPhone|iPad|iPod/.test(navigator.userAgent)
+      const preferidos = esIOS ? ['audio/mp4', 'audio/webm;codecs=opus'] : ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
+      const tipo = preferidos.find((t) => MediaRecorder.isTypeSupported(t))
       const r = new MediaRecorder(stream, tipo ? { mimeType: tipo } : undefined)
       partes.current = []
       r.ondataavailable = (e) => { if (e.data.size) partes.current.push(e.data) }
@@ -34,7 +37,7 @@ export default function GrabadorAudio({ convId, onEnviado, onError }: {
         setEstado('listo')
       }
       rec.current = r
-      r.start()
+      r.start(250) // en partes: Safari del iPhone a veces entrega vacío si se pide todo al final
       setSegundos(0)
       setEstado('grabando')
       timer.current = setInterval(() => setSegundos((s) => s + 1), 1000)

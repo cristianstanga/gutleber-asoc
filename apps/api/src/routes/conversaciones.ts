@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { prisma } from '../index'
+import { prisma, logger } from '../index'
 import { sendText, sendVoiceNote } from '../services/whatsapp-meta'
 import { guardarBuffer } from '../services/upload'
 import multer from 'multer'
@@ -28,11 +28,21 @@ async function aNotaDeVoz(entrada: Buffer): Promise<Buffer> {
   await fs.promises.writeFile(origen, entrada)
   try {
     await new Promise<void>((resolve, reject) => {
-      const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', origen, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-application', 'voip', '-b:a', '24k', destino])
+      const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'info', '-y', '-fflags', '+genpts', '-i', origen, '-vn', '-map', '0:a:0', '-map_metadata', '-1', '-af', 'aresample=48000:async=1', '-ac', '1', '-c:a', 'libopus', '-application', 'voip', '-b:a', '24k', '-avoid_negative_ts', 'make_zero', '-f', 'ogg', destino])
       let error = ''
       ff.stderr.on('data', (d: Buffer) => { error += d.toString() })
       ff.on('error', reject)
-      ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg: ${error || code}`))))
+      ff.on('close', (code) => {
+        if (code !== 0) return reject(new Error(`ffmpeg: ${error.slice(-300) || code}`))
+        // Duración real de lo convertido: un audio vacío (pasa con algunas grabaciones del iPhone)
+        // WhatsApp lo descarta sin avisar, así que se rechaza acá con un error claro
+        const tiempos = [...error.matchAll(/time=(\d+):(\d+):([\d.]+)/g)]
+        const t = tiempos.at(-1)
+        const segundos = t ? Number(t[1]) * 3600 + Number(t[2]) * 60 + Number(t[3]) : 0
+        logger.info(`🎤 Nota de voz: entrada ${entrada.length} bytes, duración ${segundos.toFixed(1)} s`)
+        if (segundos < 0.7) return reject(new Error('el audio quedó vacío (sin sonido). Probá grabarlo de nuevo'))
+        resolve()
+      })
     })
     return await fs.promises.readFile(destino)
   } finally {
