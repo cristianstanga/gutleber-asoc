@@ -1,9 +1,50 @@
 import { Router } from 'express'
 import { prisma } from '../index'
-import { sendText } from '../services/whatsapp-meta'
+import { sendText, sendAudioUrl } from '../services/whatsapp-meta'
+import { guardarBuffer } from '../services/upload'
+import multer from 'multer'
+import { spawn } from 'child_process'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth'
 
 const router = Router()
+
+const subirAudio = multer({ storage: multer.memoryStorage(), limits: { fileSize: 16 * 1024 * 1024 } })
+
+/** Nombre de quien responde desde el panel (para firmar y para el historial) */
+async function nombreOperador(req: AuthRequest): Promise<string | null> {
+  if (!req.userId) return null
+  const u = await prisma.usuario.findUnique({ where: { id: req.userId }, select: { nombre: true } })
+  return u?.nombre?.split(' ')[0] ?? null
+}
+
+/** Convierte lo que graba el navegador (webm/mp4) a nota de voz de WhatsApp (ogg/opus).
+ *  Usa archivos temporales: el mp4 de Safari no siempre se puede leer como flujo. */
+async function aNotaDeVoz(entrada: Buffer): Promise<Buffer> {
+  const base = path.join(os.tmpdir(), `nota-${Date.now()}-${Math.random().toString(36).slice(2)}`)
+  const origen = `${base}.in`, destino = `${base}.ogg`
+  await fs.promises.writeFile(origen, entrada)
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', origen, '-vn', '-ac', '1', '-c:a', 'libopus', '-b:a', '32k', destino])
+      let error = ''
+      ff.stderr.on('data', (d: Buffer) => { error += d.toString() })
+      ff.on('error', reject)
+      ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg: ${error || code}`))))
+    })
+    return await fs.promises.readFile(destino)
+  } finally {
+    fs.promises.unlink(origen).catch(() => {})
+    fs.promises.unlink(destino).catch(() => {})
+  }
+}
+
+function destinoDe(conv: { jid: string | null; telefonoReal: string | null; numero: string }) {
+  // Si el jid es @lid, preferir telefonoReal (phone JID real) para evitar 463
+  return (conv.jid?.endsWith('@lid') && conv.telefonoReal) ? conv.telefonoReal : (conv.jid || conv.numero)
+}
 
 // Lista de conversaciones (ordenadas por último mensaje)
 router.get('/', async (_req, res) => {
@@ -45,15 +86,14 @@ router.get('/:id', async (req, res) => {
 })
 
 // Enviar mensaje manual desde el sistema
-router.post('/:id/mensaje', async (req, res) => {
-  const { mensaje } = req.body
+router.post('/:id/mensaje', async (req: AuthRequest, res) => {
+  const { firmar = true } = req.body
   const conv = await prisma.conversacion.findUnique({ where: { id: req.params.id } })
   if (!conv) return res.status(404).json({ error: 'Conversación no encontrada' })
 
-  // Si el jid es @lid, preferir telefonoReal (phone JID real) para evitar 463
-  const destinatario = (conv.jid?.endsWith('@lid') && conv.telefonoReal)
-    ? conv.telefonoReal
-    : (conv.jid || conv.numero)
+  const autor = await nombreOperador(req)
+  const mensaje: string = firmar && autor ? `${req.body.mensaje}\n\n— ${autor}, Gutleber & Co.` : req.body.mensaje
+  const destinatario = destinoDe(conv)
   try {
     await sendText(destinatario, mensaje)
   } catch (err) {
@@ -70,6 +110,7 @@ router.post('/:id/mensaje', async (req, res) => {
       conversacionId: conv.id,
       personaId: conv.personaId,
       leido: true,
+      autor,
     },
   })
 
@@ -78,6 +119,37 @@ router.post('/:id/mensaje', async (req, res) => {
     data: { ultimoMensaje: new Date(), agenteActivo: false },
   })
 
+  res.status(201).json(item)
+})
+
+// Enviar una nota de voz grabada desde el panel
+router.post('/:id/audio', subirAudio.single('audio'), async (req: AuthRequest, res) => {
+  const conv = await prisma.conversacion.findUnique({ where: { id: req.params.id } })
+  if (!conv) return res.status(404).json({ error: 'Conversación no encontrada' })
+  if (!req.file?.buffer?.length) return res.status(400).json({ error: 'No llegó el audio' })
+
+  let url: string
+  try {
+    url = guardarBuffer(await aNotaDeVoz(req.file.buffer), 'ogg')
+  } catch (err) {
+    return res.status(500).json({ error: `No se pudo procesar el audio: ${err instanceof Error ? err.message : err}` })
+  }
+  try {
+    await sendAudioUrl(destinoDe(conv), url)
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    return res.status(500).json({ error: `Error WA: ${msg}` })
+  }
+
+  const autor = await nombreOperador(req)
+  const item = await prisma.inboxItem.create({
+    data: {
+      canal: 'WHATSAPP', mensaje: '🎤 Audio', tipo: 'SALIENTE', numero: conv.numero,
+      conversacionId: conv.id, personaId: conv.personaId, leido: true,
+      mediaTipo: 'audio', mediaUrl: url, autor,
+    },
+  })
+  await prisma.conversacion.update({ where: { id: conv.id }, data: { ultimoMensaje: new Date(), agenteActivo: false } })
   res.status(201).json(item)
 })
 

@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
-import { sendText } from '../services/whatsapp-meta'
+import { sendText, descargarMediaMeta } from '../services/whatsapp-meta'
+import { guardarBuffer } from '../services/upload'
 import { alertarOperadores } from '../services/alertas-operador'
 import { EtapaConversacion, type Persona } from '@prisma/client'
 
@@ -58,10 +59,27 @@ router.post('/', async (req, res) => {
 async function handleIncoming(msg: Record<string, unknown>, contact?: Record<string, unknown>) {
   const from = msg.from as string
   const pushName = (contact?.profile as Record<string, unknown>)?.name as string | undefined || null
-  const texto =
+  let texto =
     msg.type === 'text'
       ? (msg.text as Record<string, unknown>)?.body as string
       : '[media]'
+
+  // Adjuntos: se guarda una copia para verlos/escucharlos en el CRM
+  const adjunto = await guardarAdjunto(msg)
+  if (adjunto?.caption) texto = adjunto.caption
+  if (msg.type === 'location') {
+    const loc = msg.location as { latitude?: number; longitude?: number; name?: string; address?: string } | undefined
+    if (loc?.latitude != null) texto = `📍 Ubicación${loc.name ? `: ${loc.name}` : ''} — https://maps.google.com/?q=${loc.latitude},${loc.longitude}`
+  }
+
+  // Consulta desde el catálogo de WhatsApp: el mensaje trae la propiedad que estaba mirando
+  const productoId =
+    ((msg.context as { referred_product?: { product_retailer_id?: string } } | undefined)?.referred_product?.product_retailer_id) ??
+    ((msg.order as { product_items?: { product_retailer_id?: string }[] } | undefined)?.product_items?.[0]?.product_retailer_id)
+  const propCatalogo = productoId
+    ? await prisma.propiedad.findUnique({ where: { id: productoId }, select: { id: true, direccion: true, tipo: true, enAlquiler: true, enVenta: true } })
+    : null
+  if (msg.type === 'order' && propCatalogo) texto = 'Hola, me interesa esta propiedad'
 
   logger.info(`📨 Meta WA entrante [${from}] "${pushName}": ${texto?.substring(0, 60)}`)
 
@@ -94,26 +112,49 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
     conv = await prisma.conversacion.update({ where: { id: conv.id }, data: upd })
   }
 
+  if (propCatalogo) {
+    // La conversación queda asociada a esa propiedad y el agente sabe por cuál preguntan
+    conv = await prisma.conversacion.update({
+      where: { id: conv.id },
+      data: {
+        propiedadInteresId: propCatalogo.id,
+        ...(conv.etapa === EtapaConversacion.NUEVO || conv.etapa === EtapaConversacion.INACTIVO ? { etapa: EtapaConversacion.CONSULTANDO } : {}),
+      },
+    })
+    await prisma.inboxItem.create({
+      data: {
+        canal: 'WHATSAPP', tipo: 'SISTEMA', numero: from, conversacionId: conv.id, leido: true,
+        mensaje: `🛍️ Llegó desde el catálogo: ${propCatalogo.direccion}`,
+      },
+    })
+    if (texto && texto !== '[media]') texto = `(Consulta desde el catálogo de WhatsApp por la propiedad de ${propCatalogo.direccion}) ${texto}`
+  }
+
   await prisma.inboxItem.create({
     data: {
       canal: 'WHATSAPP',
-      mensaje: texto || '[media]',
+      mensaje: (texto && texto !== '[media]') ? texto : (ETIQUETA_ADJUNTO[adjunto?.tipo ?? ''] ?? '[media]'),
       tipo: 'ENTRANTE',
       numero: from,
       conversacionId: conv.id,
       personaId: persona?.id || null,
+      mediaTipo: adjunto?.tipo ?? null,
+      mediaUrl: adjunto?.url ?? null,
     },
   })
 
   const quien = persona ? `${persona.nombre} ${persona.apellido ?? ''}`.trim() : (pushName || from)
 
+  // En modo Humano: avisar a Cintia/Cristian que les escribieron (como mucho un aviso cada 10 min por chat)
+  if (!conv.agenteActivo) avisarModoHumano(conv.id, quien, from, texto, adjunto?.tipo)
+
   // Foto, audio, documento, ubicación, sticker: el agente solo lee texto → acuse de recibo y aviso a Cintia
-  if (!texto || texto === '[media]') {
+  if (!texto || texto === '[media]' || (adjunto && !adjunto.caption)) {
     const tipo = String(msg.type ?? 'archivo')
     if (tipo === 'reaction' || tipo === 'sticker') return // un 👍 o un sticker no necesitan respuesta ni aviso
     const nombreTipo: Record<string, string> = { image: 'una foto', audio: 'un audio', video: 'un video', document: 'un documento', location: 'una ubicación', sticker: 'un sticker' }
-    alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'} por WhatsApp. Revisalo en el CRM`).catch(() => {})
     if (conv.agenteActivo) {
+      alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'} por WhatsApp. Lo podés ver o escuchar en el CRM`).catch(() => {})
       const r = 'Recibimos tu mensaje 🙌 Por este medio leemos solo texto, así que en breve te responde una persona del equipo. Si querés, también podés escribirnos tu consulta. — Gutleber & Co.'
       await sendText(from, r).then(() => saveOutgoing(conv!.id, from, r)).catch(err => logger.error({ err }, '❌ Acuse de media'))
     }
@@ -166,6 +207,41 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
       logger.error({ err }, '❌ Agente IA (prospecto)')
     )
   }
+}
+
+const ETIQUETA_ADJUNTO: Record<string, string> = { image: '📷 Foto', audio: '🎤 Audio', video: '🎬 Video', document: '📄 Documento' }
+
+// ── Adjuntos entrantes ────────────────────────────────────────────────────────
+const EXT: Record<string, string> = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
+  'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/mp4': 'm4a', 'audio/aac': 'aac', 'audio/amr': 'amr',
+  'video/mp4': 'mp4', 'video/3gpp': '3gp', 'application/pdf': 'pdf',
+}
+async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: string; url: string; caption?: string } | null> {
+  const tipo = String(msg.type ?? '')
+  if (!['image', 'audio', 'video', 'document'].includes(tipo)) return null
+  const datos = msg[tipo] as { id?: string; caption?: string; filename?: string } | undefined
+  if (!datos?.id) return null
+  try {
+    const { buffer, mime } = await descargarMediaMeta(datos.id)
+    const base = mime.split(';')[0].trim()
+    const ext = EXT[base] ?? (datos.filename?.split('.').pop() || 'bin')
+    return { tipo, url: guardarBuffer(buffer, ext), caption: datos.caption?.trim() || undefined }
+  } catch (err) {
+    logger.error({ err }, `❌ No se pudo bajar el adjunto (${tipo})`)
+    return null
+  }
+}
+
+// ── Aviso cuando escriben en una conversación atendida por una persona ───────
+const ultimoAvisoHumano = new Map<string, number>()
+function avisarModoHumano(convId: string, quien: string, from: string, texto: string, adjunto?: string) {
+  const ahora = Date.now()
+  if (ahora - (ultimoAvisoHumano.get(convId) ?? 0) < 10 * 60_000) return
+  ultimoAvisoHumano.set(convId, ahora)
+  const que = adjunto ? { image: 'una foto', audio: 'un audio', video: 'un video', document: 'un documento' }[adjunto] ?? 'un archivo' : null
+  const resumen = que ? `mandó ${que}` : `escribió: "${(texto || '').slice(0, 120)}"`
+  alertarOperadores(`${quien} (${from}) ${resumen}. Está en atención humana: respondele desde el CRM`).catch(() => {})
 }
 
 // Etapas en las que la conversación está en modo consulta con el agente de ventas

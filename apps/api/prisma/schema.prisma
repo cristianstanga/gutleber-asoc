@@ -310,6 +310,9 @@ model InboxItem {
   conversacionId   String?
   propiedadId      String?
   personaId        String?
+  mediaTipo        String?       // image | audio | video | document (adjunto que mandó o recibió)
+  mediaUrl         String?       // copia guardada en /uploads (WhatsApp borra los adjuntos a los 30 días)
+  autor            String?       // quién respondió desde el panel (Cintia, Cristian…)
   conversacion     Conversacion? @relation(fields: [conversacionId], references: [id])
   propiedad        Propiedad?    @relation(fields: [propiedadId], references: [id])
   persona          Persona?      @relation(fields: [personaId], references: [id])

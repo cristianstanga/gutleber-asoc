@@ -7,6 +7,7 @@ import {
   Image as ImageIcon, Video
 } from 'lucide-react'
 import { api, formatARS } from '../lib/api'
+import GrabadorAudio from '../components/GrabadorAudio'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -16,6 +17,9 @@ interface Mensaje {
   mensaje: string
   leido: boolean
   createdAt: string
+  mediaTipo?: string | null
+  mediaUrl?: string | null
+  autor?: string | null
 }
 
 interface Conversacion {
@@ -83,6 +87,8 @@ export default function Inbox() {
   const [errorEnvio, setErrorEnvio] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [enviandoMedia, setEnviandoMedia] = useState<'fotos' | 'videos' | null>(null)
+  // Firma "— Cintia, Gutleber & Co." al pie de lo que se responde a mano (se recuerda en este navegador)
+  const [firmar, setFirmar] = useState(() => { try { return localStorage.getItem('crm-firmar') !== 'no' } catch { return true } })
   const chatRef = useRef<HTMLDivElement>(null)
 
   // Lista de conversaciones
@@ -121,7 +127,7 @@ export default function Inbox() {
   }, [convSeleccionada])
 
   const enviarMensaje = useMutation({
-    mutationFn: () => api.post(`/conversaciones/${convSeleccionada}/mensaje`, { mensaje: texto }),
+    mutationFn: () => api.post(`/conversaciones/${convSeleccionada}/mensaje`, { mensaje: texto, firmar }),
     onSuccess: () => {
       setTexto('')
       setErrorEnvio(null)
@@ -385,12 +391,28 @@ export default function Inbox() {
                       <a href={imagenUrl!} target="_blank" rel="noreferrer">
                         <img src={imagenUrl!} alt="Foto enviada" className="rounded-xl max-w-full max-h-64 object-cover" />
                       </a>
+                    ) : m.mediaUrl ? (
+                      <div className="space-y-1.5">
+                        {m.mediaTipo === 'image' && (
+                          <a href={m.mediaUrl} target="_blank" rel="noreferrer">
+                            <img src={m.mediaUrl} alt="Foto" className="rounded-xl max-w-full max-h-64 object-cover" />
+                          </a>
+                        )}
+                        {m.mediaTipo === 'audio' && <audio src={m.mediaUrl} controls preload="metadata" className="h-10 w-60 max-w-full" />}
+                        {m.mediaTipo === 'video' && <video src={m.mediaUrl} controls preload="metadata" className="rounded-xl max-w-full max-h-64" />}
+                        {m.mediaTipo === 'document' && (
+                          <a href={m.mediaUrl} target="_blank" rel="noreferrer" className="underline text-sm">📄 Abrir documento</a>
+                        )}
+                        {m.mediaTipo !== 'audio' && !/^(📷 Foto|🎬 Video|📄 Documento)$/.test(m.mensaje) && (
+                          <p className="text-sm whitespace-pre-wrap leading-relaxed">{m.mensaje}</p>
+                        )}
+                      </div>
                     ) : (
                       <p className="text-sm whitespace-pre-wrap leading-relaxed">{m.mensaje}</p>
                     )}
                     <div className={`flex items-center gap-1 mt-1 ${esImagen ? 'px-1.5 pb-0.5' : ''} ${esEntrante ? 'justify-start' : 'justify-end'}`}>
                       <span className={`text-[10px] ${esEntrante ? 'text-arena' : 'text-white/50'}`}>
-                        {formatHora(m.createdAt)}
+                        {!esEntrante && m.autor ? `${m.autor} · ` : ''}{formatHora(m.createdAt)}
                       </span>
                       {!esEntrante && (
                         <CheckCheck size={12} className={m.leido ? 'text-blue-400' : 'text-white/40'} />
@@ -426,15 +448,34 @@ export default function Inbox() {
                   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); handleEnviar() }
                 }}
               />
-              <button
-                onClick={handleEnviar}
-                disabled={enviando || !texto.trim()}
-                className="btn-primary p-2.5 rounded-full"
-              >
-                <Send size={16} />
-              </button>
+              {texto.trim() ? (
+                <button
+                  onClick={handleEnviar}
+                  disabled={enviando}
+                  className="btn-primary p-2.5 rounded-full"
+                >
+                  <Send size={16} />
+                </button>
+              ) : (
+                <GrabadorAudio
+                  convId={conv.id}
+                  onEnviado={() => {
+                    setErrorEnvio(null)
+                    qc.invalidateQueries({ queryKey: ['conversacion', convSeleccionada] })
+                    qc.invalidateQueries({ queryKey: ['conversaciones'] })
+                  }}
+                  onError={setErrorEnvio}
+                />
+              )}
             </div>
-            <p className="text-[10px] text-arena mt-1">Enter para enviar · Shift+Enter para nueva línea</p>
+            <div className="flex items-center justify-between mt-1">
+              <p className="text-[10px] text-arena">Enter para enviar · Shift+Enter para nueva línea · 🎤 para grabar un audio</p>
+              <label className="flex items-center gap-1.5 text-[10px] text-arena cursor-pointer select-none">
+                <input type="checkbox" checked={firmar} className="accent-carbon"
+                  onChange={(e) => { setFirmar(e.target.checked); try { localStorage.setItem('crm-firmar', e.target.checked ? 'si' : 'no') } catch { /* sin almacenamiento */ } }} />
+                Firmar con mi nombre
+              </label>
+            </div>
           </div>
         </div>
       ) : (

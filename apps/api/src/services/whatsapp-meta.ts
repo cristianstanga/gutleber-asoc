@@ -56,6 +56,7 @@ type CuerpoMensaje = {
   text?: { body: string }
   image?: { caption?: string }
   document?: { caption?: string }
+  audio?: { link: string }
 }
 
 /** Devuelve el cuerpo a enviar (desviado si corresponde) o null si no hay que enviar nada. */
@@ -123,6 +124,30 @@ export async function sendText(to: string, message: string): Promise<void> {
     text: { body: message, preview_url: false },
   })
   logger.info(`✅ Meta WA texto enviado a ${phone}`)
+}
+
+/** Envía un audio (nota de voz: ogg/opus) por link público */
+export async function sendAudioUrl(to: string, url: string): Promise<void> {
+  const phone = toMetaPhone(to)
+  await metaPost('messages', {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: phone,
+    type: 'audio',
+    audio: { link: url },
+  })
+  logger.info(`✅ Meta WA audio enviado a ${phone}`)
+}
+
+/** Baja un adjunto entrante (foto, audio, video, documento) a partir de su id de Meta */
+export async function descargarMediaMeta(mediaId: string): Promise<{ buffer: Buffer; mime: string }> {
+  const { token } = cfg()
+  const info = await fetch(`${GRAPH_URL}/${mediaId}`, { headers: { Authorization: `Bearer ${token}` } })
+  const meta = (await info.json()) as { url?: string; mime_type?: string; error?: { message?: string } }
+  if (!info.ok || !meta.url) throw new Error(`Media ${mediaId}: ${meta.error?.message ?? info.status}`)
+  const r = await fetch(meta.url, { headers: { Authorization: `Bearer ${token}` } })
+  if (!r.ok) throw new Error(`Media ${mediaId}: descarga HTTP ${r.status}`)
+  return { buffer: Buffer.from(await r.arrayBuffer()), mime: meta.mime_type ?? 'application/octet-stream' }
 }
 
 export async function sendImageUrl(to: string, url: string, caption?: string): Promise<void> {
