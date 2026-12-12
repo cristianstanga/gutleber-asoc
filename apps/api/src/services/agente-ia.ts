@@ -217,11 +217,14 @@ async function ejecutarHerramienta(
     const prop = propiedades.find(p => p.direccion.toLowerCase().includes(direccionBuscada))
     if (!prop) return 'No encontré esa propiedad en el catálogo disponible.'
 
+    // No pisar la marca de contacto prioritario
+    const actual = await prisma.conversacion.findUnique({ where: { id: conversacionId }, select: { tipoInteres: true } })
+    const esPrioritario = actual?.tipoInteres?.startsWith('PRIORIDAD')
     await prisma.conversacion.update({
       where: { id: conversacionId },
       data: {
         propiedadInteresId: prop.id,
-        ...(input.tipoInteres ? { tipoInteres: String(input.tipoInteres) } : {}),
+        ...(input.tipoInteres && !esPrioritario ? { tipoInteres: String(input.tipoInteres) } : {}),
         ...(input.presupuesto ? { presupuesto: Number(input.presupuesto) } : {}),
       },
     })
