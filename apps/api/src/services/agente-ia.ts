@@ -105,6 +105,17 @@ const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'derivar_a_persona',
+    description: 'Pasa la conversación a una persona del equipo (Cintia). Usala cuando el interesado pida hablar con una persona, con Cintia, con un asesor o con "alguien", o cuando necesite algo que vos no podés resolver (reclamo, negociar precio o condiciones, un problema con su contrato, una consulta que no está en el catálogo). Después de usarla, el agente deja de responder en esta conversación.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        motivo: { type: 'string', description: 'En pocas palabras, qué necesita (ej: "quiere negociar el precio de Moritán 1781")' },
+      },
+      required: ['motivo'],
+    },
+  },
+  {
     name: 'registrar_visita',
     description: 'Registra un pedido de visita: día (lunes a viernes) y franja (mañana o tarde). La hora exacta la confirma Cintia después. Usala cuando tengas la propiedad, el día, la franja y el nombre.',
     input_schema: {
@@ -230,6 +241,26 @@ async function ejecutarHerramienta(
     }).catch(() => {})
     sendText(numeroDestino, `Hola, ${visita.nombreContacto}. Anotamos el cambio para el ${pedido}. Enseguida te escribimos con la propuesta de horario. — Gutleber & Co.`).catch(() => {})
     return 'Cambio registrado. Ya se le avisó al interesado que enseguida le escriben con la propuesta de horario. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Enseguida te escribimos."'
+  }
+
+  if (nombre === 'derivar_a_persona') {
+    const conv = await prisma.conversacion.findUnique({
+      where: { id: conversacionId },
+      include: {
+        persona: { select: { nombre: true, apellido: true } },
+        propiedadInteres: { select: { direccion: true } },
+        mensajes: { where: { tipo: 'ENTRANTE' }, orderBy: { createdAt: 'desc' }, take: 3, select: { mensaje: true } },
+      },
+    })
+    const quien = conv?.persona ? `${conv.persona.nombre} ${conv.persona.apellido ?? ''}`.trim() : (conv?.nombreCapturado || conv?.pushName || numeroDestino)
+    const ultimos = (conv?.mensajes ?? []).reverse().map((m) => `"${m.mensaje.slice(0, 120)}"`).join(' · ')
+    await prisma.conversacion.update({ where: { id: conversacionId }, data: { agenteActivo: false } })
+    await prisma.inboxItem.create({ data: { canal: 'WHATSAPP', tipo: 'SISTEMA', numero: numeroDestino, conversacionId, leido: true, mensaje: `🙋 El agente derivó la conversación: ${String(input.motivo ?? '')}` } })
+    alertarOperadores(
+      `🙋 ${quien} (${numeroDestino}) quiere hablar con una persona: ${String(input.motivo ?? '')}${conv?.propiedadInteres ? ` (propiedad: ${conv.propiedadInteres.direccion})` : ''}. Últimos mensajes: ${ultimos}. Respondé deslizando este mensaje`,
+      { tipo: 'agente', titulo: `🙋 ${quien} quiere hablar con una persona`, url: `/inbox?c=${conversacionId}`, conversacionId },
+    ).catch(() => {})
+    return 'Listo: ya se le avisó a Cintia y desde ahora le responde ella. Decile al interesado, en una frase corta y cálida, que Cintia le escribe en breve por este mismo chat. No hagas más preguntas.'
   }
 
   if (nombre === 'registrar_visita') {
@@ -365,6 +396,9 @@ Si el interesado pide ver fotos o imágenes de una propiedad, usá la herramient
 REGISTRAR INTERÉS (importante, hacelo apenas tengas el dato):
 En cuanto identifiques de qué propiedad puntual está hablando el interesado (aunque todavía no haya pedido fotos ni visita), usá la herramienta marcar_interes con la dirección y, si lo sabés, si busca alquilar o comprar y su presupuesto. Esto queda registrado en el CRM para que el equipo lo vea. Hacelo en segundo plano, sin avisarle al interesado que lo estás haciendo.
 
+HABLAR CON UNA PERSONA:
+Si el interesado pide hablar con una persona, con Cintia, con un asesor o con "alguien de la inmobiliaria", o necesita algo que no podés resolver (reclamo, negociar precio o condiciones, problemas con su contrato), usá derivar_a_persona con el motivo y respondé una sola frase corta, ej: "¡Dale! Le aviso a Cintia y te escribe en breve por acá." No insistas en seguir atendiéndolo vos.
+
 REGLAS:
 - Ya estás hablando con la persona por WhatsApp — NUNCA pidas teléfono ni email, ya los tenés
 - No ofrezcas opciones que no existen en el catálogo (si solo hay alquiler, no preguntes si quiere comprar)
@@ -480,8 +514,6 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
     // Detección de red flags en el último mensaje del lead
     const textoLead = (conv.mensajes[conv.mensajes.length - 1]?.mensaje ?? '').toLowerCase()
     const RED_FLAGS = [
-      { patron: /quiero hablar con (alguien|una persona|un asesor|ustedes)/i, motivo: 'Pidió hablar con una persona' },
-      { patron: /me comunic[ao] con/i, motivo: 'Pidió contacto directo' },
       { patron: /\burgente\b|\bnecesito (hoy|ya|ahora)\b/i, motivo: 'Mencionó urgencia' },
       { patron: /no me (respondieron|respondiste|contestaron)|mucho tiempo esperando/i, motivo: 'Se quejó de demora en respuesta' },
       { patron: /voy a ir a otra\b|ya consegu[íi]/i, motivo: 'Posible pérdida de lead' },
