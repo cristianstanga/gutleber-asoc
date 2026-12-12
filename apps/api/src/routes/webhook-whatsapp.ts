@@ -44,6 +44,7 @@ router.post('/', async (req, res) => {
         for (const status of value.statuses || []) {
           if (status.status === 'failed') {
             logger.error({ status }, `❌ Meta WA: mensaje fallido a ${status.recipient_id}`)
+            anotarFalloEntrega(status).catch(() => {})
           } else {
             logger.info(`📬 Meta WA: ${status.status} → ${status.recipient_id}`)
           }
@@ -276,6 +277,20 @@ async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: str
   } catch (err) {
     logger.error({ err }, `❌ No se pudo bajar el adjunto (${tipo})`)
     return null
+  }
+}
+
+// ── Mensajes que WhatsApp no pudo entregar: se anotan en la conversación con el motivo ──
+async function anotarFalloEntrega(status: { recipient_id?: string; errors?: { code?: number; title?: string; message?: string; error_data?: { details?: string } }[] }) {
+  const dest = String(status.recipient_id ?? '').replace(/\D/g, '').slice(-8)
+  if (!dest) return
+  const convs = await prisma.conversacion.findMany({ where: { OR: [{ numero: { endsWith: dest } }, { telefonoReal: { endsWith: dest } }] }, select: { id: true, numero: true } })
+  const e = status.errors?.[0]
+  const motivo = [e?.code, e?.title || e?.message, e?.error_data?.details].filter(Boolean).join(' — ') || 'sin detalle'
+  for (const c of convs) {
+    await prisma.inboxItem.create({
+      data: { canal: 'WHATSAPP', tipo: 'SISTEMA', numero: c.numero, conversacionId: c.id, leido: true, mensaje: `⚠️ WhatsApp no entregó un mensaje: ${motivo}` },
+    })
   }
 }
 
