@@ -54,6 +54,11 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN}
       WHATSAPP_VERIFY_TOKEN: gutleber_webhook_2026
       NOTIF_OPERADORES: ${NOTIF_OPERADORES:-}
+      # Mes de prueba: todo WhatsApp a personas cargadas se desvía a este número (vacío = envío real)
+      WA_MODO_PRUEBA: ${WA_MODO_PRUEBA:-}
+      # Catálogo oficial de WhatsApp (Meta Commerce)
+      META_CATALOGO_ID: ${META_CATALOGO_ID:-}
+      META_CATALOGO_SOLO: ${META_CATALOGO_SOLO:-}
       SMTP_PASS: ${SMTP_PASS}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
