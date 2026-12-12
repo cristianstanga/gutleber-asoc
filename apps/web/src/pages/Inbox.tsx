@@ -283,7 +283,7 @@ export default function Inbox() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between">
                       <p className={`text-sm truncate ${noLeidos > 0 ? 'font-bold text-carbon' : 'font-semibold text-carbon'}`}>
-                        {nombre}
+                        {c.tipoInteres?.startsWith('PRIORIDAD') && <span title="Contacto prioritario">⭐ </span>}{nombre}
                       </p>
                       <span className="text-[10px] text-arena shrink-0 ml-1">
                         {formatHora(c.ultimoMensaje)}

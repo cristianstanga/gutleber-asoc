@@ -16,6 +16,7 @@ import { sendText, sendTemplate, destinoWA } from './whatsapp-meta'
 import { alertarOperadores } from './alertas-operador'
 import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
 import { catalogoConfigurado, sincronizarCatalogoMeta } from './catalogo-meta'
+import { retomarConversacionesDesatendidas } from './atencion'
 import { exec } from 'child_process'
 import { promisify } from 'util'
 import fs from 'fs'
@@ -111,6 +112,11 @@ export function initCron() {
     await alertarContratosVencer()
   }, TZ)
 
+
+  // Cada 5 min — conversaciones en manos del equipo sin respuesta hace más de 30 min: las retoma el agente
+  cron.schedule('*/5 * * * *', async () => {
+    try { await retomarConversacionesDesatendidas() } catch (err) { logger.error({ err }, 'Error retomando conversaciones') }
+  }, TZ)
 
   // Diario 07:00 — catálogo de WhatsApp igual a lo disponible
   cron.schedule('0 7 * * *', async () => {

@@ -105,6 +105,18 @@ const TOOLS: Anthropic.Tool[] = [
     },
   },
   {
+    name: 'lead_prioritario',
+    description: 'Avisa al equipo que es un contacto PRIORITARIO. Usala apenas detectes: (1) alguien que quiere COMPRAR una propiedad, (2) alguien que es dueño de una propiedad y quiere alquilarla, venderla, tasarla o que se la administren (propietario potencial), o (3) un inversor. Seguí atendiéndolo vos con normalidad: el equipo se suma enseguida.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        tipo: { type: 'string', enum: ['COMPRA', 'PROPIETARIO', 'INVERSOR'], description: 'Qué tipo de contacto es' },
+        resumen: { type: 'string', description: 'En una línea: qué quiere y los datos que dio (tipo de propiedad, zona, presupuesto…)' },
+      },
+      required: ['tipo', 'resumen'],
+    },
+  },
+  {
     name: 'derivar_a_persona',
     description: 'Pasa la conversación a una persona del equipo (Cintia). Usala cuando el interesado pida hablar con una persona, con Cintia, con un asesor o con "alguien", o cuando necesite algo que vos no podés resolver (reclamo, negociar precio o condiciones, un problema con su contrato, una consulta que no está en el catálogo). Después de usarla, el agente deja de responder en esta conversación.',
     input_schema: {
@@ -243,6 +255,21 @@ async function ejecutarHerramienta(
     return 'Cambio registrado. Ya se le avisó al interesado que enseguida le escriben con la propuesta de horario. Cerrá con una frase muy corta, ej: "¡Listo, [nombre]! Enseguida te escribimos."'
   }
 
+  if (nombre === 'lead_prioritario') {
+    const tipo = String(input.tipo ?? 'PROPIETARIO')
+    const etiqueta: Record<string, string> = { COMPRA: 'quiere comprar', PROPIETARIO: 'propietario potencial', INVERSOR: 'inversor' }
+    const conv = await prisma.conversacion.findUnique({ where: { id: conversacionId }, select: { nombreCapturado: true, pushName: true, tipoInteres: true } })
+    const quien = conv?.nombreCapturado || conv?.pushName || numeroDestino
+    // Una sola vez por conversación (si ya está marcada, no se vuelve a avisar)
+    if (conv?.tipoInteres === `PRIORIDAD_${tipo}`) return 'Ya estaba marcado como prioritario. Seguí atendiéndolo.'
+    await prisma.conversacion.update({ where: { id: conversacionId }, data: { tipoInteres: `PRIORIDAD_${tipo}` } })
+    await prisma.inboxItem.create({ data: { canal: 'WHATSAPP', tipo: 'SISTEMA', numero: numeroDestino, conversacionId, leido: true, mensaje: `⭐ Contacto prioritario (${etiqueta[tipo] ?? tipo}): ${String(input.resumen ?? '')}` } })
+    alertarOperadores(`⭐ ${quien} (${numeroDestino}) — ${etiqueta[tipo] ?? tipo}: ${String(input.resumen ?? '')}`, {
+      tipo: 'prioridad', titulo: `⭐ ${etiqueta[tipo] ?? 'Prioritario'}: ${quien}`, url: `/inbox?c=${conversacionId}`, conversacionId,
+    }).catch(() => {})
+    return 'Listo, el equipo ya fue avisado. Seguí atendiéndolo vos con normalidad (no le digas que lo marcaste).'
+  }
+
   if (nombre === 'derivar_a_persona') {
     const conv = await prisma.conversacion.findUnique({
       where: { id: conversacionId },
@@ -303,7 +330,8 @@ export async function responderAgente(conversacionId: string, numeroDestino: str
       where: { id: conversacionId },
       include: {
         // desc + take 20 = los 20 más recientes; se revierten más abajo para enviarlos en orden cronológico
-        mensajes: { orderBy: { createdAt: 'desc' }, take: 20 },
+        // Las notas internas del CRM (tipo SISTEMA) no son parte de la charla con el cliente
+        mensajes: { where: { tipo: { not: 'SISTEMA' } }, orderBy: { createdAt: 'desc' }, take: 20 },
       },
     })
     const personaId = conv?.personaId ?? null
@@ -395,6 +423,11 @@ Si el interesado pide ver fotos o imágenes de una propiedad, usá la herramient
 
 REGISTRAR INTERÉS (importante, hacelo apenas tengas el dato):
 En cuanto identifiques de qué propiedad puntual está hablando el interesado (aunque todavía no haya pedido fotos ni visita), usá la herramienta marcar_interes con la dirección y, si lo sabés, si busca alquilar o comprar y su presupuesto. Esto queda registrado en el CRM para que el equipo lo vea. Hacelo en segundo plano, sin avisarle al interesado que lo estás haciendo.
+
+CONTACTOS PRIORITARIOS (muy importante para la inmobiliaria):
+- Si alguien quiere COMPRAR, o es DUEÑO de una propiedad y quiere alquilarla, venderla, tasarla o que se la administren, o habla de invertir: usá lead_prioritario apenas lo detectes y seguí atendiéndolo vos, con mucha atención.
+- A un propietario potencial contale en pocas palabras cómo trabajamos: administramos su propiedad de punta a punta, le avisamos por WhatsApp el mismo día que el inquilino paga, le mandamos la liquidación y la transferencia, los ajustes por índice se calculan solos, y tiene un panel para ver cómo rinde su inversión. Más de quince años en Posadas, con corredora matriculada (CCPIM N° 56).
+- Pedile lo necesario para que Cintia lo contacte: su nombre, qué tipo de propiedad tiene, en qué barrio o zona, y si quiere alquilarla, venderla o que se la administremos. Después decile que Cintia lo contacta enseguida para coordinar una visita o una tasación.
 
 HABLAR CON UNA PERSONA:
 Si el interesado pide hablar con una persona, con Cintia, con un asesor o con "alguien de la inmobiliaria", o necesita algo que no podés resolver (reclamo, negociar precio o condiciones, problemas con su contrato), usá derivar_a_persona con el motivo y respondé una sola frase corta, ej: "¡Dale! Le aviso a Cintia y te escribe en breve por acá." No insistas en seguir atendiéndolo vos.

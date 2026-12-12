@@ -3,6 +3,7 @@ import { Bell, BellOff, Smartphone, Share, PlusSquare, Loader2, Check } from 'lu
 import { api } from '../lib/api'
 
 const TIPOS: { id: string; texto: string }[] = [
+  { id: 'prioridad', texto: '⭐ Prioritarios: compra, propietarios e inversores' },
   { id: 'humano', texto: 'Mensajes en conversaciones atendidas por una persona' },
   { id: 'adjunto', texto: 'Audios, fotos y documentos de clientes' },
   { id: 'visita', texto: 'Pedidos de visita' },

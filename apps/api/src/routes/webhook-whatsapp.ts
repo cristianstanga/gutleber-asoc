@@ -3,6 +3,7 @@ import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
 import { sendText, descargarMediaMeta, sendAudioUrl, sendImageUrl, sendVideoUrl, sendDocumentUrl, sendReaction } from '../services/whatsapp-meta'
 import { transcribirAudio } from '../services/transcripcion'
+import { atencionHumanaVencida, devolverAlAgente } from '../services/atencion'
 import { guardarBuffer } from '../services/upload'
 import { alertarOperadores, getOperadores, marcarOperadorActivo } from '../services/alertas-operador'
 import { notificarEquipo } from '../services/push'
@@ -174,6 +175,7 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
   })
 
   const quien = persona ? `${persona.nombre} ${persona.apellido ?? ''}`.trim() : (pushName || from)
+  if (persona?.tipo === 'PROPIETARIO' && msg.type !== 'reaction') avisarPropietario(conv.id, quien, from, texto)
   if (conv.agenteActivo && msg.type !== 'reaction') {
     notificarEquipo({
       tipo: 'mensaje', titulo: `💬 ${quien}`, url: `/inbox?c=${conv.id}`,
@@ -184,13 +186,8 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
   // En modo Humano: el mensaje del cliente le llega al equipo por WhatsApp y lo responden deslizándolo
   // Atención humana "olvidada" (nadie del equipo respondió en las últimas horas): la retoma el agente, sin avisar
   if (!conv.agenteActivo && await atencionHumanaVencida(conv.id)) {
-    conv = await prisma.conversacion.update({ where: { id: conv.id }, data: { agenteActivo: true } })
-    await prisma.inboxItem.create({
-      data: {
-        canal: 'WHATSAPP', tipo: 'SISTEMA', numero: from, conversacionId: conv.id, leido: true,
-        mensaje: `🤖 Nadie del equipo respondió en ${HORAS_ATENCION_HUMANA} hs: el agente retomó la conversación`,
-      },
-    })
+    await devolverAlAgente(conv.id, from)
+    conv = { ...conv, agenteActivo: true }
   }
   if (!conv.agenteActivo && msg.type !== 'reaction') reenviarAlEquipo(conv.id, quien, from, texto, adjunto)
 
@@ -282,23 +279,15 @@ async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: str
   }
 }
 
-// ── Atención humana: vence si el equipo no responde ──────────────────────────
-const HORAS_ATENCION_HUMANA = 4
-/** true si la conversación está en manos del equipo pero nadie respondió/la tomó en las últimas horas */
-async function atencionHumanaVencida(convId: string): Promise<boolean> {
-  const ultimo = await prisma.inboxItem.findFirst({
-    where: {
-      conversacionId: convId,
-      OR: [
-        { tipo: 'SALIENTE', autor: { not: null } },            // respuesta de alguien del equipo
-        { tipo: 'SISTEMA', mensaje: { startsWith: '🙋' } },     // la tomaron o el agente la derivó
-      ],
-    },
-    orderBy: { createdAt: 'desc' },
-    select: { createdAt: true },
-  })
-  if (!ultimo) return true
-  return Date.now() - ultimo.createdAt.getTime() > HORAS_ATENCION_HUMANA * 60 * 60_000
+// ── Propietarios: siempre prioridad ───────────────────────────────────────────
+const ultimoAvisoPropietario = new Map<string, number>()
+function avisarPropietario(convId: string, quien: string, from: string, texto: string) {
+  const ahora = Date.now()
+  if (ahora - (ultimoAvisoPropietario.get(convId) ?? 0) < 60 * 60_000) return
+  ultimoAvisoPropietario.set(convId, ahora)
+  alertarOperadores(`⭐ Escribió el propietario ${quien} (${from}): "${(texto || '').slice(0, 200)}"`, {
+    tipo: 'prioridad', titulo: `⭐ Propietario: ${quien}`, url: `/inbox?c=${convId}`, conversacionId: convId,
+  }).catch(() => {})
 }
 
 // ── Puente WhatsApp con el equipo ─────────────────────────────────────────────

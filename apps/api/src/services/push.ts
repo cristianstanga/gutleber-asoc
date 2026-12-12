@@ -9,7 +9,7 @@ import webpush from 'web-push'
 import { prisma, logger } from '../index'
 
 /** Tipos de aviso: cada teléfono elige cuáles recibir */
-export const TIPOS_AVISO = ['humano', 'adjunto', 'visita', 'catalogo', 'agente', 'sistema', 'mensaje'] as const
+export const TIPOS_AVISO = ['prioridad', 'humano', 'adjunto', 'visita', 'catalogo', 'agente', 'sistema', 'mensaje'] as const
 /** Avisos que vienen apagados (hay que activarlos a propósito) */
 const APAGADOS_POR_DEFECTO: string[] = ['mensaje']
 export type TipoAviso = (typeof TIPOS_AVISO)[number]
