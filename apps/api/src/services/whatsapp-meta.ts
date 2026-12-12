@@ -140,6 +140,37 @@ export async function sendText(to: string, message: string): Promise<string | un
   return idDe(r)
 }
 
+/** Sube un archivo a Meta y devuelve su id (para mandar media por id, lo recomendado) */
+export async function subirMediaMeta(buffer: Buffer, mime: string, nombre: string): Promise<string> {
+  const { phoneNumberId, token } = cfg()
+  const form = new FormData()
+  form.append('messaging_product', 'whatsapp')
+  form.append('type', mime)
+  form.append('file', new Blob([buffer], { type: mime }), nombre)
+  const r = await fetch(`${GRAPH_URL}/${phoneNumberId}/media`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form })
+  const data = (await r.json()) as { id?: string; error?: { message?: string } }
+  if (!r.ok || !data.id) throw new Error(`No se pudo subir el archivo a WhatsApp: ${data.error?.message ?? r.status}`)
+  return data.id
+}
+
+/**
+ * Nota de voz (como las de WhatsApp: con micrófono, play y transcripción).
+ * Meta exige OGG con OPUS mono, subido por id y con voice:true; si pesa más de 512 KB muestra "descargar".
+ */
+export async function sendVoiceNote(to: string, oggOpus: Buffer): Promise<string | undefined> {
+  const phone = toMetaPhone(to)
+  const id = await subirMediaMeta(oggOpus, 'audio/ogg', 'nota.ogg')
+  const r = await metaPost('messages', {
+    messaging_product: 'whatsapp',
+    recipient_type: 'individual',
+    to: phone,
+    type: 'audio',
+    audio: { id, voice: true },
+  })
+  logger.info(`✅ Meta WA nota de voz enviada a ${phone}`)
+  return idDe(r)
+}
+
 /** Envía un audio (nota de voz: ogg/opus) por link público */
 export async function sendAudioUrl(to: string, url: string): Promise<string | undefined> {
   const phone = toMetaPhone(to)

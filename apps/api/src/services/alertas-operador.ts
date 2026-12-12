@@ -1,4 +1,4 @@
-import { sendTemplate, sendText, sendAudioUrl, sendImageUrl, sendDocumentUrl, sendVideoUrl } from './whatsapp-meta'
+import { sendTemplate, sendText } from './whatsapp-meta'
 import { logger, prisma } from '../index'
 import { notificarEquipo, type TipoAviso } from './push'
 
@@ -21,10 +21,12 @@ export interface OpcionesAlerta {
   titulo?: string
   /** Pantalla del panel que abre al tocarla (ej. /inbox?c=<id>) */
   url?: string
-  /** Conversación del cliente: el aviso se puede RESPONDER desde WhatsApp y le llega al cliente */
+  /** Conversación del cliente: el aviso lleva el link para abrirla en la app */
   conversacionId?: string
-  /** Adjunto del cliente (audio, foto…) que se reenvía junto al aviso */
+  /** (sin uso: antes se reenviaba el adjunto al WhatsApp del equipo) */
   adjunto?: { tipo: string; url: string }
+  /** false = solo notificación en el teléfono (app), sin aviso por WhatsApp */
+  whatsapp?: boolean
 }
 
 // Última vez que cada operador le escribió al número oficial: dentro de las 24 hs se le puede mandar
@@ -49,17 +51,19 @@ export async function alertarOperadores(resumen: string, op: OpcionesAlerta = {}
   const texto = resumen.charAt(0).toUpperCase() + resumen.slice(1)
   notificarEquipo({ tipo: op.tipo ?? 'sistema', titulo: op.titulo ?? 'Gutleber & Co.', cuerpo: texto, url: op.url }).catch(() => {})
 
+  if (op.whatsapp === false) return
   const operadores = getOperadores()
   if (operadores.length === 0) {
     logger.warn('⚠️  NOTIF_OPERADORES no configurado — alerta no enviada')
     return
   }
+  if (op.conversacionId) resumen = `${resumen} · Abrilo en la app: https://app.gutleberyco.com/inbox?c=${op.conversacionId}`
   const linea = resumen.replace(/\s*\n+\s*/g, ' · ').replace(/\s{4,}/g, ' ').trim().slice(0, 900)
   const cid = op.conversacionId
   await Promise.allSettled(
     operadores.map(async (num) => {
       const libre = ventanaAbierta(num)
-        ? await sendText(num, `🔔 ${texto}`).catch(() => undefined)
+        ? await sendText(num, `🔔 ${resumen.charAt(0).toUpperCase()}${resumen.slice(1)}`).catch(() => undefined)
         : undefined
       const wamid = libre ?? await sendTemplate(num, 'gutleber_alerta_interna', [linea]).catch((err) => {
         // Respaldo (p. ej. mientras Meta no aprueba la plantilla): texto libre, llega si el operador
@@ -71,16 +75,6 @@ export async function alertarOperadores(resumen: string, op: OpcionesAlerta = {}
         })
       })
       await registrarPuente(wamid, cid)
-      // El audio/foto del cliente también llega al WhatsApp del equipo (se puede responder a ese también)
-      if (op.adjunto && cid) {
-        const { tipo, url } = op.adjunto
-        const envio =
-          tipo === 'audio' ? sendAudioUrl(num, url)
-          : tipo === 'image' ? sendImageUrl(num, url)
-          : tipo === 'video' ? sendVideoUrl(num, url)
-          : sendDocumentUrl(num, url, 'archivo-del-cliente')
-        await registrarPuente(await envio.catch(() => undefined), cid)
-      }
     }),
   )
 }
@@ -91,7 +85,7 @@ export async function alertarVisita(params: {
   diaHorario: string
   conversacionId: string
 }): Promise<void> {
-  await alertarOperadores(`nueva visita solicitada por ${params.nombre} para ${params.direccion}, ${params.diaHorario}. Respondé deslizando este mensaje para escribirle con el horario`, {
+  await alertarOperadores(`nueva visita solicitada por ${params.nombre} para ${params.direccion}, ${params.diaHorario}`, {
     tipo: 'visita', titulo: '📅 Pedido de visita', url: `/inbox?c=${params.conversacionId}`, conversacionId: params.conversacionId,
   })
 }
@@ -102,7 +96,7 @@ export async function alertarRedFlag(params: {
   motivo: string
   conversacionId: string
 }): Promise<void> {
-  await alertarOperadores(`atención requerida con ${params.nombre || params.numero}: ${params.motivo}. Respondé deslizando este mensaje para escribirle`, {
+  await alertarOperadores(`atención requerida con ${params.nombre || params.numero}: ${params.motivo}`, {
     tipo: 'agente', titulo: '⚠️ Necesita atención', url: `/inbox?c=${params.conversacionId}`, conversacionId: params.conversacionId,
   })
 }

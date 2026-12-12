@@ -68,10 +68,13 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
     const citado = (msg.context as { id?: string } | undefined)?.id
     const puente = citado ? await prisma.mensajePuente.findUnique({ where: { wamid: citado } }) : null
     if (puente) {
-      await responderDesdeWhatsApp(puente.conversacionId, msg, from).catch(async (err) => {
-        logger.error({ err }, '❌ Puente: no se pudo reenviar al cliente')
-        await sendText(from, `⚠️ No se pudo enviar tu respuesta al cliente: ${err instanceof Error ? err.message : err}`).catch(() => {})
-      })
+      // Se atiende desde la app (historial completo, firma y notas de voz). "#bot" sigue funcionando.
+      const textoOp = msg.type === 'text' ? String((msg.text as { body?: string })?.body ?? '').trim() : ''
+      if (/^#(bot|agente)$/i.test(textoOp)) {
+        await responderDesdeWhatsApp(puente.conversacionId, msg, from).catch(() => {})
+      } else {
+        await sendText(from, `Para responderle al cliente abrí la conversación en la app: https://app.gutleberyco.com/inbox?c=${puente.conversacionId}`).catch(() => {})
+      }
       return
     }
   }
@@ -171,6 +174,12 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
   })
 
   const quien = persona ? `${persona.nombre} ${persona.apellido ?? ''}`.trim() : (pushName || from)
+  if (conv.agenteActivo && msg.type !== 'reaction') {
+    notificarEquipo({
+      tipo: 'mensaje', titulo: `💬 ${quien}`, url: `/inbox?c=${conv.id}`,
+      cuerpo: texto && texto !== '[media]' ? texto : (ETIQUETA_ADJUNTO[adjunto?.tipo ?? ''] ?? 'Mensaje nuevo'),
+    }).catch(() => {})
+  }
 
   // En modo Humano: el mensaje del cliente le llega al equipo por WhatsApp y lo responden deslizándolo
   if (!conv.agenteActivo && msg.type !== 'reaction') reenviarAlEquipo(conv.id, quien, from, texto, adjunto)
@@ -181,9 +190,9 @@ async function handleIncoming(msg: Record<string, unknown>, contact?: Record<str
     if (tipo === 'reaction' || tipo === 'sticker') return // un 👍 o un sticker no necesitan respuesta ni aviso
     const nombreTipo: Record<string, string> = { image: 'una foto', audio: 'un audio', video: 'un video', document: 'un documento', location: 'una ubicación', sticker: 'un sticker' }
     if (conv.agenteActivo) {
-      alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'}. Respondé deslizando este mensaje para escribirle`, {
+      alertarOperadores(`${quien} (${from}) envió ${nombreTipo[tipo] ?? 'un archivo'}`, {
         tipo: 'adjunto', titulo: `${tipo === 'audio' ? '🎤' : '📎'} ${quien}`, url: `/inbox?c=${conv.id}`,
-        conversacionId: conv.id, adjunto: adjunto ? { tipo: adjunto.tipo, url: adjunto.url } : undefined,
+        conversacionId: conv.id,
       }).catch(() => {})
       const r = `Recibimos tu ${tipo === 'audio' ? 'audio' : tipo === 'image' ? 'foto' : 'archivo'} 🙌 En breve lo revisa una persona del equipo y te responde. — Gutleber & Co.`
       await sendText(from, r).then(() => saveOutgoing(conv!.id, from, r)).catch(err => logger.error({ err }, '❌ Acuse de media'))
@@ -269,14 +278,18 @@ function esOperador(numero: string): boolean {
   return getOperadores().some((o) => ultimos10(o) === ultimos10(numero))
 }
 
-/** Conversación en atención humana: cada mensaje del cliente le llega al equipo por WhatsApp */
+/** Conversación en atención humana: notificación en el teléfono por cada mensaje; por WhatsApp, como mucho cada 15 min */
+const ultimoAvisoWA = new Map<string, number>()
 function reenviarAlEquipo(convId: string, quien: string, from: string, texto: string, adjunto?: { tipo: string; url: string } | null) {
+  const ahora = Date.now()
+  const porWhatsApp = ahora - (ultimoAvisoWA.get(convId) ?? 0) > 15 * 60_000
+  if (porWhatsApp) ultimoAvisoWA.set(convId, ahora)
   const que = adjunto && (!texto || texto === '[media]')
     ? ({ image: 'mandó una foto', audio: 'mandó un audio', video: 'mandó un video', document: 'mandó un documento' }[adjunto.tipo] ?? 'mandó un archivo')
     : `escribió: "${(texto || '').slice(0, 300)}"`
-  alertarOperadores(`💬 ${quien} (${from}) ${que}. Respondé deslizando este mensaje`, {
+  alertarOperadores(`💬 ${quien} (${from}) ${que}`, {
     tipo: adjunto ? 'adjunto' : 'humano', titulo: `💬 ${quien}`, url: `/inbox?c=${convId}`,
-    conversacionId: convId, adjunto: adjunto ? { tipo: adjunto.tipo, url: adjunto.url } : undefined,
+    conversacionId: convId, whatsapp: porWhatsApp,
   }).catch(() => {})
 }
 

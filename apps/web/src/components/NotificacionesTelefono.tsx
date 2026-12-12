@@ -9,7 +9,9 @@ const TIPOS: { id: string; texto: string }[] = [
   { id: 'catalogo', texto: 'Consultas nuevas desde el catálogo' },
   { id: 'agente', texto: 'Cuando el agente no puede responder' },
   { id: 'sistema', texto: 'Otros avisos (ajustes, backups)' },
+  { id: 'mensaje', texto: 'Cada mensaje nuevo de clientes (aunque lo atienda el agente)' },
 ]
+const APAGADOS = ['mensaje']
 
 function base64ToUint8(b64: string) {
   const pad = '='.repeat((4 - (b64.length % 4)) % 4)
@@ -33,7 +35,7 @@ function nombreEquipo() {
 /** Tarjeta para activar las notificaciones en ESTE teléfono/navegador */
 export default function NotificacionesTelefono() {
   const [estado, setEstado] = useState<'cargando' | 'inactivo' | 'activo'>('cargando')
-  const [prefs, setPrefs] = useState<Record<string, boolean>>(Object.fromEntries(TIPOS.map((t) => [t.id, true])))
+  const [prefs, setPrefs] = useState<Record<string, boolean>>(Object.fromEntries(TIPOS.map((t) => [t.id, !APAGADOS.includes(t.id)])))
   const [abierto, setAbierto] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [msg, setMsg] = useState('')
@@ -140,7 +142,7 @@ export default function NotificacionesTelefono() {
         <div className="mt-3 pt-3 border-t border-crema space-y-2">
           {TIPOS.map((t) => (
             <label key={t.id} className="flex items-center gap-2 text-sm text-carbon cursor-pointer">
-              <input type="checkbox" checked={prefs[t.id] !== false} onChange={(e) => cambiarPref(t.id, e.target.checked)} className="accent-carbon" />
+              <input type="checkbox" checked={APAGADOS.includes(t.id) ? prefs[t.id] === true : prefs[t.id] !== false} onChange={(e) => cambiarPref(t.id, e.target.checked)} className="accent-carbon" />
               {t.texto}
             </label>
           ))}

@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { api, formatARS } from '../lib/api'
 import GrabadorAudio from '../components/GrabadorAudio'
+import NotificacionesTelefono from '../components/NotificacionesTelefono'
 
 // ─── Tipos ────────────────────────────────────────────────────────────────────
 
@@ -79,8 +80,15 @@ export default function Inbox() {
   const qc = useQueryClient()
   const location = useLocation()
   const [convSeleccionada, setConvSeleccionada] = useState<string | null>(
-    (location.state as { convId?: string } | null)?.convId ?? null
+    (location.state as { convId?: string } | null)?.convId ?? new URLSearchParams(location.search).get('c')
   )
+  // Al tocar una notificación con la app abierta, la ruta cambia (?c=…): abrir esa conversación
+  useEffect(() => {
+    const c = new URLSearchParams(location.search).get('c')
+    if (c) setConvSeleccionada(c)
+  }, [location.search])
+  // En el celular la ficha del contacto se abre aparte (en la compu va al costado)
+  const [verInfo, setVerInfo] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [texto, setTexto] = useState('')
   const [enviando, setEnviando] = useState(false)
@@ -217,6 +225,7 @@ export default function Inbox() {
           <h1 className="font-display text-lg text-carbon">WhatsApp CRM</h1>
           <p className="text-xs text-piedra">{conversaciones.length} conversaciones</p>
         </div>
+        <div className="px-3 pt-3"><NotificacionesTelefono /></div>
 
         {/* Buscador */}
         <div className="px-3 py-2 border-b border-crema">
@@ -345,7 +354,8 @@ export default function Inbox() {
               </div>
             </div>
             <div className="flex items-center gap-2">
-              <span className={`px-2 py-1 rounded text-xs font-semibold ${ETAPA_COLOR[conv.etapa] || ''}`}>
+              <button onClick={() => setVerInfo(true)} className="lg:hidden text-xs text-piedra border border-arena rounded px-2 py-1">Ficha</button>
+              <span className={`hidden sm:inline px-2 py-1 rounded text-xs font-semibold ${ETAPA_COLOR[conv.etapa] || ''}`}>
                 {ETAPA_LABEL[conv.etapa] || conv.etapa}
               </span>
               <button
@@ -429,6 +439,20 @@ export default function Inbox() {
             )}
           </div>
 
+          {/* Quién atiende */}
+          <div className={`px-4 py-2 text-xs flex items-center justify-between gap-2 border-t ${conv.agenteActivo ? 'bg-green-50 border-green-100 text-green-800' : 'bg-amber-50 border-amber-100 text-amber-800'}`}>
+            <span className="flex items-center gap-1.5">
+              {conv.agenteActivo ? <Bot size={13} /> : <UserCheck size={13} />}
+              {conv.agenteActivo ? 'Lo está atendiendo el agente. Podés mirar sin intervenir.' : 'Lo están atendiendo ustedes. El agente está en pausa.'}
+            </span>
+            <button
+              onClick={() => toggleAgente.mutate(!conv.agenteActivo)}
+              className={`shrink-0 font-semibold px-2.5 py-1 rounded-full ${conv.agenteActivo ? 'bg-green-700 text-white' : 'bg-white border border-amber-300 text-amber-800'}`}
+            >
+              {conv.agenteActivo ? 'Tomar la conversación' : 'Devolver al agente'}
+            </button>
+          </div>
+
           {/* Input */}
           <div className="bg-white border-t border-arena px-4 py-3">
             {errorEnvio && (
@@ -490,7 +514,8 @@ export default function Inbox() {
 
       {/* ── Panel derecho: info del contacto ─────────────────────────────── */}
       {conv && (
-        <div className="w-64 bg-white border-l border-arena flex flex-col overflow-y-auto shrink-0">
+        <div className={`bg-white border-l border-arena flex-col overflow-y-auto shrink-0 lg:flex lg:w-64 lg:static ${verInfo ? 'flex fixed inset-0 z-40 w-full' : 'hidden'}`}>
+          <button onClick={() => setVerInfo(false)} className="lg:hidden self-end m-3 text-sm text-piedra border border-arena rounded px-3 py-1">Cerrar</button>
           {/* Cabecera con foto grande */}
           <div className="px-4 py-5 border-b border-crema flex flex-col items-center text-center">
             <div className="w-16 h-16 rounded-full overflow-hidden bg-crema border-2 border-arena mb-2">

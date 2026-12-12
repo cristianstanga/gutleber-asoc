@@ -257,7 +257,7 @@ async function ejecutarHerramienta(
     await prisma.conversacion.update({ where: { id: conversacionId }, data: { agenteActivo: false } })
     await prisma.inboxItem.create({ data: { canal: 'WHATSAPP', tipo: 'SISTEMA', numero: numeroDestino, conversacionId, leido: true, mensaje: `🙋 El agente derivó la conversación: ${String(input.motivo ?? '')}` } })
     alertarOperadores(
-      `🙋 ${quien} (${numeroDestino}) quiere hablar con una persona: ${String(input.motivo ?? '')}${conv?.propiedadInteres ? ` (propiedad: ${conv.propiedadInteres.direccion})` : ''}. Últimos mensajes: ${ultimos}. Respondé deslizando este mensaje`,
+      `🙋 ${quien} (${numeroDestino}) quiere hablar con una persona: ${String(input.motivo ?? '')}${conv?.propiedadInteres ? ` (propiedad: ${conv.propiedadInteres.direccion})` : ''}. Últimos mensajes: ${ultimos}`,
       { tipo: 'agente', titulo: `🙋 ${quien} quiere hablar con una persona`, url: `/inbox?c=${conversacionId}`, conversacionId },
     ).catch(() => {})
     return 'Listo: ya se le avisó a Cintia y desde ahora le responde ella. Decile al interesado, en una frase corta y cálida, que Cintia le escribe en breve por este mismo chat. No hagas más preguntas.'
@@ -535,7 +535,7 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
     const disculpa = 'Gracias por escribirnos 🙌 En breve te responde una persona del equipo. — Gutleber & Co.'
     sendText(numeroDestino, disculpa).catch(() => {})
     prisma.inboxItem.create({ data: { canal: 'WHATSAPP', mensaje: disculpa, tipo: 'SALIENTE', numero: numeroDestino, conversacionId, leido: true } }).catch(() => {})
-    alertarOperadores(`el agente no pudo responder a ${numeroDestino}. Respondé deslizando este mensaje para escribirle`, {
+    alertarOperadores(`el agente no pudo responder a ${numeroDestino}`, {
       tipo: 'agente', titulo: '⚠️ El agente no pudo responder', url: `/inbox?c=${conversacionId}`, conversacionId,
     }).catch(() => {})
   }

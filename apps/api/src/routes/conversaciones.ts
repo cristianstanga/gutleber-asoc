@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { prisma } from '../index'
-import { sendText, sendAudioUrl } from '../services/whatsapp-meta'
+import { sendText, sendVoiceNote } from '../services/whatsapp-meta'
 import { guardarBuffer } from '../services/upload'
 import multer from 'multer'
 import { spawn } from 'child_process'
@@ -28,7 +28,7 @@ async function aNotaDeVoz(entrada: Buffer): Promise<Buffer> {
   await fs.promises.writeFile(origen, entrada)
   try {
     await new Promise<void>((resolve, reject) => {
-      const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', origen, '-vn', '-ac', '1', '-c:a', 'libopus', '-b:a', '32k', destino])
+      const ff = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', origen, '-vn', '-ac', '1', '-ar', '48000', '-c:a', 'libopus', '-application', 'voip', '-b:a', '24k', destino])
       let error = ''
       ff.stderr.on('data', (d: Buffer) => { error += d.toString() })
       ff.on('error', reject)
@@ -128,14 +128,15 @@ router.post('/:id/audio', subirAudio.single('audio'), async (req: AuthRequest, r
   if (!conv) return res.status(404).json({ error: 'Conversación no encontrada' })
   if (!req.file?.buffer?.length) return res.status(400).json({ error: 'No llegó el audio' })
 
-  let url: string
+  let ogg: Buffer
   try {
-    url = guardarBuffer(await aNotaDeVoz(req.file.buffer), 'ogg')
+    ogg = await aNotaDeVoz(req.file.buffer)
   } catch (err) {
     return res.status(500).json({ error: `No se pudo procesar el audio: ${err instanceof Error ? err.message : err}` })
   }
+  const url = guardarBuffer(ogg, 'ogg')
   try {
-    await sendAudioUrl(destinoDe(conv), url)
+    await sendVoiceNote(destinoDe(conv), ogg)
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
     return res.status(500).json({ error: `Error WA: ${msg}` })

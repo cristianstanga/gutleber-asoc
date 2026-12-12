@@ -9,7 +9,9 @@ import webpush from 'web-push'
 import { prisma, logger } from '../index'
 
 /** Tipos de aviso: cada teléfono elige cuáles recibir */
-export const TIPOS_AVISO = ['humano', 'adjunto', 'visita', 'catalogo', 'agente', 'sistema'] as const
+export const TIPOS_AVISO = ['humano', 'adjunto', 'visita', 'catalogo', 'agente', 'sistema', 'mensaje'] as const
+/** Avisos que vienen apagados (hay que activarlos a propósito) */
+const APAGADOS_POR_DEFECTO: string[] = ['mensaje']
 export type TipoAviso = (typeof TIPOS_AVISO)[number]
 
 const CLAVE_VAPID = 'push_vapid_keys'
@@ -58,7 +60,7 @@ export async function notificarEquipo(aviso: AvisoPush): Promise<void> {
       subs
         .filter((s) => {
           const prefs = (s.prefs as Partial<Record<TipoAviso, boolean>> | null) ?? {}
-          return prefs[aviso.tipo] !== false
+          return APAGADOS_POR_DEFECTO.includes(aviso.tipo) ? prefs[aviso.tipo] === true : prefs[aviso.tipo] !== false
         })
         .map((s) =>
           webpush

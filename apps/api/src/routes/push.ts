@@ -24,7 +24,7 @@ router.post('/suscribir', async (req: AuthRequest, res) => {
   const p256dh = subscription?.keys?.p256dh
   const auth = subscription?.keys?.auth
   if (!endpoint || !p256dh || !auth || !req.userId) return res.status(400).json({ error: 'Suscripción inválida' })
-  const limpias = Object.fromEntries(TIPOS_AVISO.map((t) => [t, prefs?.[t] !== false]))
+  const limpias = Object.fromEntries(TIPOS_AVISO.map((t) => [t, t === 'mensaje' ? prefs?.[t] === true : prefs?.[t] !== false]))
   await prisma.pushSuscripcion.upsert({
     where: { endpoint },
     create: { endpoint, p256dh, auth, usuarioId: req.userId, prefs: limpias, equipo: equipo ?? null },
