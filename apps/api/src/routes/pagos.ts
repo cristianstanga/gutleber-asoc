@@ -1,5 +1,5 @@
 import { Router } from 'express'
-import { diasDeMora } from '../services/mora'
+import { diasDeMora, listaFeriados } from '../services/mora'
 import { prisma, logger } from '../index'
 import { categorizarGasto } from '../services/resultado'
 import { enviarAvisoCobro, armarAviso, avisarSinPagar, cobrosSinPagarDelMes, contratosSinCobroDelMes } from '../services/avisos-cobro'
@@ -204,6 +204,9 @@ async function autorDe(req: AuthRequest): Promise<string> {
   const u = req.userId ? await prisma.usuario.findUnique({ where: { id: req.userId }, select: { nombre: true } }) : null
   return u?.nombre?.split(' ')[0] ?? 'Equipo'
 }
+
+// Feriados que usa la regla de mora (el panel los pide para calcular igual que el servidor)
+router.get('/feriados', (_req, res) => res.json(listaFeriados()))
 
 // Estado del mes: contratos sin cobro creado + cobros impagos (con su último aviso)
 router.get('/estado-mes', async (_req, res) => {

@@ -29,6 +29,7 @@ import visitasRouter from './routes/visitas'
 import statsRouter from './routes/stats'
 import seedDemoRouter from './routes/seed-demo'
 import respaldoRouter from './routes/respaldo'
+import { refrescarFeriados } from './services/feriados'
 import seedRealRouter from './routes/seed-real'
 import webhookWhatsappRouter from './routes/webhook-whatsapp'
 import { initCron } from './services/cron'
@@ -113,6 +114,7 @@ app.listen(PORT, () => {
   logger.info(`🏢 Gutleber API corriendo en http://localhost:${PORT}`)
   fixImageUrls().catch((err) => logger.warn({ err }, 'fixImageUrls falló'))
   initCron()
+  refrescarFeriados().catch(() => {}) // feriados oficiales para la regla de mora
 })
 
 // ── Prevenir crashes por errores no capturados (Baileys, etc.) ────────────────

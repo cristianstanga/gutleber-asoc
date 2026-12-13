@@ -9,7 +9,8 @@
  *   Lunes 09:00  → alertar contratos por vencer (30 y 7 días)
  */
 
-import { moraDePago, diasDeMora } from './mora'
+import { moraDePago, diasDeMora, vencimientoEfectivo } from './mora'
+import { refrescarFeriados } from './feriados'
 import { respaldarEnDrive } from './respaldo-drive'
 import cron from 'node-cron'
 import { prisma, logger } from '../index'
@@ -48,13 +49,11 @@ export function hoyAR(): Date {
 const mismoDia = (a: Date, b: Date) => a.getTime() === b.getTime()
 const sumarDias = (f: Date, n: number) => new Date(f.getTime() + n * 86_400_000)
 
-/** Primer día hábil (lunes a viernes) desde el día `dia` del mes de `ref` */
+/** Primer día hábil (lunes a viernes, sin feriados) desde el día `dia` del mes de `ref` */
 export function diaHabilDesde(ref: Date, dia: number): Date {
-  let f = new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), dia))
-  while (f.getUTCDay() === 0 || f.getUTCDay() === 6) f = sumarDias(f, 1)
-  return f
+  return vencimientoEfectivo(new Date(Date.UTC(ref.getUTCFullYear(), ref.getUTCMonth(), dia)))
 }
-/** Vencimiento del alquiler del mes: el 10, o el lunes siguiente si cae sábado o domingo */
+/** Vencimiento del alquiler del mes: el 10, o el siguiente día hábil si cae fin de semana o feriado */
 const vencimientoDelMes = (ref: Date) => diaHabilDesde(ref, 10)
 const fechaLarga = (f: Date) => f.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const nombreMes = (f: Date) => f.toLocaleDateString('es-AR', { month: 'long', timeZone: 'UTC' })
@@ -111,13 +110,8 @@ export function initCron() {
   // Primer día hábil de enero, mayo y septiembre, 10 hs — resumen cuatrimestral a cada propietario
   cron.schedule('0 10 1-7 1,5,9 *', async () => {
     const hoy = hoyAR()
-    const dow = hoy.getUTCDay()
-    if (dow === 0 || dow === 6) return
-    // es el primer hábil si ningún día anterior del mes fue hábil
-    for (let d = 1; d < hoy.getUTCDate(); d++) {
-      const w = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), d)).getUTCDay()
-      if (w !== 0 && w !== 6) return
-    }
+    // Solo el primer día hábil del mes (sin fines de semana ni feriados: el 1/1 nunca)
+    if (!mismoDia(hoy, diaHabilDesde(hoy, 1))) return
     try {
       const r = await enviarResumenesCuatrimestrales()
       logger.info(r, '📊 Resúmenes cuatrimestrales enviados')
@@ -135,6 +129,9 @@ export function initCron() {
     if (!catalogoConfigurado()) return
     try { await sincronizarCatalogoMeta() } catch (err) { logger.error({ err }, 'Error en cron catálogo de WhatsApp') }
   }, TZ)
+
+  // Diario 06:00 — feriados oficiales (puentes y trasladables que se decretan durante el año)
+  cron.schedule('0 6 * * *', () => { refrescarFeriados().catch(() => {}) }, TZ)
 
   // Diario 03:00 — backup de base de datos
   cron.schedule('0 3 * * *', async () => {

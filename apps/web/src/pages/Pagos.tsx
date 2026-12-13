@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { moraDePago, montoMora, vencimientoEfectivo } from '../lib/mora'
+import { moraDePago, montoMora, vencimientoEfectivo, actualizarFeriados } from '../lib/mora'
 import { useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -1582,6 +1582,13 @@ function EstadoDelMes({ mesLabel, onElegir }: { mesLabel: string; onElegir: (vin
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 export default function Pagos() {
+  // Feriados oficiales del servidor: así la mora sugerida acá es la misma que la del aviso y el tablero
+  useQuery({
+    queryKey: ['feriados'],
+    queryFn: async () => { const f: string[] = (await api.get('/pagos/feriados')).data; actualizarFeriados(f); return f },
+    staleTime: 6 * 60 * 60_000,
+  })
+
   const location = useLocation()
   const vinculoIdDesdeNav = (location.state as { vinculoId?: string } | null)?.vinculoId
   const [vinculoSeleccionado, setVinculoSeleccionado] = useState<Vinculo | null>(null)

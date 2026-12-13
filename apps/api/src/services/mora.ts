@@ -3,13 +3,18 @@
  * que tiene que ser idéntica: las pruebas de apps/api/test/mora.test.ts controlan las dos),
  * el tablero, el aviso del día de vencimiento y las respuestas por WhatsApp.
  *
- * - Vence el 10 (o la fecha cargada en el cobro). Si cae sábado o domingo, vence el lunes siguiente.
+ * - Vence el 10 (o la fecha cargada en el cobro). Si cae sábado, domingo o FERIADO nacional,
+ *   vence el siguiente día hábil (decisión 2026-12-13: "feriado se perdona, pasa al otro día").
  * - Si paga hasta el vencimiento (inclusive): sin mora.
  * - Si no: 1 % del alquiler por cada día contado DESDE EL DÍA 1 DEL MES del vencimiento
  *   (paga el 11 → 11 %, el 14 → 14 %). Sobre el alquiler, no sobre los ítems extra.
+ *   Deuda de meses anteriores: sigue sumando sin tope; el monto final se negocia al cobrar.
  * - Si al cobrar se acordó otro monto (moraMontoFinal), manda ese.
  * - Todo con la fecha de Argentina.
- * Feriados: no se consideran (si el vencimiento cae feriado, ajustar la fecha del cobro a mano).
+ *
+ * Feriados: lista base acá (oficial, argentinadatos.com) + el servidor la actualiza todos los días
+ * desde esa misma fuente (puentes y trasladables que se decretan durante el año) y el panel la pide
+ * a la API — ambos llaman a actualizarFeriados().
  */
 
 const DIA = 86_400_000
@@ -28,10 +33,39 @@ function soloDia(f: Date | string): Date {
   return new Date(Date.UTC(y, m - 1, d))
 }
 
-/** Vencimiento efectivo: si cae sábado o domingo, el lunes siguiente. */
+/** Feriados nacionales (inamovibles, trasladables y puentes) — base, por si no hay conexión. */
+const FERIADOS_BASE = [
+  // 2026
+  '2026-01-01', '2026-02-16', '2026-02-17', '2026-03-23', '2026-03-24', '2026-04-02', '2026-04-03',
+  '2026-05-01', '2026-05-25', '2026-06-15', '2026-06-20', '2026-07-09', '2026-07-10', '2026-08-17',
+  '2026-10-12', '2026-11-09', '2026-11-23', '2026-12-07', '2026-12-08', '2026-12-25',
+  // 2027 (sin los puentes, que se decretan durante el año)
+  '2027-01-01', '2027-02-08', '2027-02-09', '2027-03-24', '2027-03-26', '2027-04-02', '2027-05-01',
+  '2027-05-25', '2027-06-17', '2027-06-20', '2027-07-09', '2027-08-17', '2027-10-12', '2027-11-20',
+  '2027-12-08', '2027-12-25',
+]
+let feriados = new Set(FERIADOS_BASE)
+
+/**
+ * Reemplaza los feriados de los años que vienen en `fechas` (YYYY-MM-DD) y mantiene la base del resto.
+ * Así, si un trasladable se movió, la fecha vieja deja de contar.
+ */
+export function actualizarFeriados(fechas: string[]): void {
+  const anios = new Set(fechas.map((f) => f.slice(0, 4)))
+  feriados = new Set([...FERIADOS_BASE.filter((f) => !anios.has(f.slice(0, 4))), ...fechas])
+}
+export function listaFeriados(): string[] { return [...feriados].sort() }
+
+/** Lunes a viernes y no feriado. */
+export function esDiaHabil(f: Date): boolean {
+  const dow = f.getUTCDay()
+  return dow !== 0 && dow !== 6 && !feriados.has(f.toISOString().slice(0, 10))
+}
+
+/** Vencimiento efectivo: si cae sábado, domingo o feriado, el siguiente día hábil. */
 export function vencimientoEfectivo(fechaVencimiento: Date | string): Date {
   let f = soloDia(fechaVencimiento)
-  while (f.getUTCDay() === 0 || f.getUTCDay() === 6) f = new Date(f.getTime() + DIA)
+  while (!esDiaHabil(f)) f = new Date(f.getTime() + DIA)
   return f
 }
 

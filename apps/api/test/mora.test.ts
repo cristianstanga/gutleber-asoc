@@ -27,9 +27,32 @@ for (const [nombre, m] of [['API', api], ['panel', panel]] as const) {
     assert.equal(m.vencimientoEfectivo('2027-01-10').toISOString().slice(0, 10), '2027-01-11')
     assert.equal(m.diasDeMora('2027-01-10', d('2027-01-11')), 0) // paga el lunes: sin mora
     assert.equal(m.diasDeMora('2027-01-10', d('2027-01-12')), 12) // martes: 12 %
-    // Octubre 2026: el 10 es sábado → vence el lunes 12
-    assert.equal(m.diasDeMora('2026-10-10', d('2026-10-12')), 0)
-    assert.equal(m.diasDeMora('2026-10-10', d('2026-10-13')), 13)
+    // Abril 2027: el 10 es sábado → vence el lunes 12
+    assert.equal(m.diasDeMora('2027-04-10', d('2027-04-12')), 0)
+    assert.equal(m.diasDeMora('2027-04-10', d('2027-04-13')), 13)
+  })
+
+  test(`[${nombre}] si el vencimiento cae feriado pasa al siguiente día hábil`, () => {
+    // Julio 2026: el 10 fue puente (viernes) → vence el lunes 13
+    assert.equal(m.vencimientoEfectivo('2026-07-10').toISOString().slice(0, 10), '2026-07-13')
+    assert.equal(m.diasDeMora('2026-07-10', d('2026-07-13')), 0)
+    assert.equal(m.diasDeMora('2026-07-10', d('2026-07-14')), 14)
+    // Octubre 2026: el 10 es sábado y el lunes 12 feriado → vence el martes 13
+    assert.equal(m.vencimientoEfectivo('2026-10-10').toISOString().slice(0, 10), '2026-10-13')
+    assert.equal(m.diasDeMora('2026-10-10', d('2026-10-13')), 0)
+    assert.equal(m.diasDeMora('2026-10-10', d('2026-10-14')), 14)
+    // Primer día hábil de enero 2027: el 1 es feriado (viernes) → lunes 4
+    assert.equal(m.vencimientoEfectivo('2027-01-01').toISOString().slice(0, 10), '2027-01-04')
+  })
+
+  test(`[${nombre}] los feriados se actualizan desde la fuente oficial`, () => {
+    // Supongamos que en 2027 decretan feriado el lunes 10 de mayo
+    m.actualizarFeriados(['2027-01-01', '2027-05-10'])
+    assert.equal(m.vencimientoEfectivo('2027-05-10').toISOString().slice(0, 10), '2027-05-11')
+    assert.equal(m.esDiaHabil(d('2027-06-17')), true) // el año 2027 se reemplazó entero por la lista nueva
+    assert.equal(m.esDiaHabil(d('2026-07-10')), false) // 2026 sigue con la base
+    m.actualizarFeriados([]) // vuelve a la base
+    assert.equal(m.esDiaHabil(d('2027-06-17')), false)
   })
 
   test(`[${nombre}] deuda de un mes anterior sigue sumando desde el 1 de ese mes`, () => {

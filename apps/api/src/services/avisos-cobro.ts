@@ -3,6 +3,7 @@
  * desglose por WhatsApp con un PDF adjunto. Cada envío queda registrado (quién, cuándo, qué monto,
  * qué detalle, y si le llegó / lo leyó). Se puede reenviar; siempre se ve que ya se mandó.
  */
+import { vencimientoEfectivo } from './mora'
 import { prisma, logger } from '../index'
 import { sendTemplate, sendText, sendPDF, destinoWA } from './whatsapp-meta'
 import { generarAvisoCobroPDF } from './pdf'
@@ -21,7 +22,7 @@ export async function armarAviso(pagoId: string) {
   })
   if (!pago) throw new Error('Cobro no encontrado')
   if (!pago.persona) throw new Error('El cobro no tiene inquilino asociado')
-  const venc = pago.fechaVencimiento
+  const venc = vencimientoEfectivo(pago.fechaVencimiento) // si cayó fin de semana o feriado, el hábil siguiente
   const periodoTexto = `${MESES[venc.getUTCMonth()]} de ${venc.getUTCFullYear()}`
 
   // ¿Este mes entra un ajuste por índice? (aplicado, con fecha de ajuste en este mes o el anterior)
@@ -54,7 +55,7 @@ export async function enviarAvisoCobro(pagoId: string, autor: string, automatico
   const tel = destinoWA(persona.whatsapp)
   if (!tel) throw new Error(`${persona.nombre} ${persona.apellido ?? ''} no tiene WhatsApp cargado`.trim())
 
-  const venc = pago.fechaVencimiento
+  const venc = vencimientoEfectivo(pago.fechaVencimiento) // si cayó fin de semana o feriado, el hábil siguiente
   const vencTexto = `${venc.getUTCDate()} de ${MESES[venc.getUTCMonth()]}`
   const direccion = pago.propiedad?.direccion ?? ''
   const pdf = await generarAvisoCobroPDF({
