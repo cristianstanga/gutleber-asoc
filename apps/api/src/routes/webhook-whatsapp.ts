@@ -305,11 +305,13 @@ function avisarPropietario(convId: string, quien: string, from: string, texto: s
   }).catch(() => {})
 }
 
-/** Días de atraso desde el vencimiento, con la fecha de Argentina (vence el 10 → el 11 es 1, el 14 es 4) */
+/** Días de mora (según contrato): si pagó hasta el vencimiento, 0; si no, 1% por día contado desde el día 1 del mes (el 11 → 11%, el 14 → 14%) */
 function diasDeAtraso(fechaVencimiento: Date): number {
   const hoy = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))
   const venc = new Date(fechaVencimiento.toISOString().slice(0, 10))
-  return Math.max(0, Math.round((hoy.getTime() - venc.getTime()) / 86_400_000))
+  if (hoy <= venc) return 0
+  const inicioMes = new Date(Date.UTC(venc.getUTCFullYear(), venc.getUTCMonth(), 1))
+  return Math.round((hoy.getTime() - inicioMes.getTime()) / 86_400_000) + 1
 }
 
 // ── Puente WhatsApp con el equipo ─────────────────────────────────────────────
@@ -459,7 +461,7 @@ async function manejarPropietario(from: string, texto: string, persona: Persona,
           ? `✅ Cobrado y transferido (${fmt(pago.montoPropietario ?? pago.monto)})`
           : `✅ Cobrado — liquidación pendiente`
       } else if (pago.estado === 'MORA') {
-        const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el vencimiento
+        const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el 1 del mes
         const mora = Math.round(pago.monto * dias / 100)
         estadoLinea = `⚠️ En mora — ${dias} días · ${fmt(mora)} de mora`
       } else {
@@ -524,7 +526,7 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
       respuesta += `✅ *Al día* — alquiler abonado\n`
       respuesta += `Monto: ${fmt(pago.totalConExtras ?? pago.monto)}`
     } else if (pago.estado === 'MORA') {
-      const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el vencimiento
+      const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el 1 del mes
       const moraBase = Math.round(pago.monto * dias / 100)
       const moraNegociada = pago.moraMontoFinal
       respuesta += `⚠️ *En mora*\n`
@@ -533,7 +535,7 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
         respuesta += `Mora acordada: ${fmt(moraNegociada)}\n`
         respuesta += `*Total a regularizar: ${fmt(pago.monto + moraNegociada)}*`
       } else {
-        respuesta += `Mora estimada (${dias} días × 1%): ${fmt(moraBase)}\n`
+        respuesta += `Mora estimada (${dias} días desde el 1 del mes × 1%): ${fmt(moraBase)}\n`
         respuesta += `*Total estimado: ${fmt(pago.monto + moraBase)}*\n`
         respuesta += `_El monto final se acuerda con la inmobiliaria._`
       }

@@ -298,8 +298,9 @@ async function avisoVenceHoy() {
     let total = 0
     let conMora = false
     for (const p of pagos) {
-      // Mora: 1% por día desde el vencimiento (misma fórmula que el panel)
-      const dias = Math.round((hoy.getTime() - p.fechaVencimiento.getTime()) / 86_400_000)
+      // Mora (según contrato, misma fórmula que el panel): si pagó hasta el vencimiento, 0; si no, 1% por día contado desde el día 1 del mes (el 11 → 11%, el 14 → 14%)
+      const inicioMes = new Date(Date.UTC(p.fechaVencimiento.getUTCFullYear(), p.fechaVencimiento.getUTCMonth(), 1))
+      const dias = hoy <= p.fechaVencimiento ? 0 : Math.round((hoy.getTime() - inicioMes.getTime()) / 86_400_000) + 1
       const mora = dias > 0 ? Math.round((p.monto * dias) / 100) : 0
       if (mora > 0) conMora = true
       total += p.monto + mora
