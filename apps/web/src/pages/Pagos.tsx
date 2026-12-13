@@ -123,8 +123,11 @@ interface ModalCobroProps {
 
 function calcularMora(pago: Pago): { dias: number; monto: number } | null {
   if (pago.estado !== 'MORA') return null
-  // Mora = día del mes × 1% (ej: día 11 → 11 días × 1% = 11% del alquiler)
-  const dias = new Date().getDate()
+  // Mora = 1% por cada día de atraso desde el vencimiento (vence el 10 → el 11 es 1%, el 14 es 4%).
+  // Se cuenta con la fecha de Argentina. Es una sugerencia: al cobrar se puede editar.
+  const hoyAR = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))
+  const venc = new Date(pago.fechaVencimiento.slice(0, 10))
+  const dias = Math.max(0, Math.round((hoyAR.getTime() - venc.getTime()) / 86_400_000))
   return { dias, monto: Math.round(pago.monto * dias / 100) }
 }
 

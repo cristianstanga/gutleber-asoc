@@ -305,6 +305,13 @@ function avisarPropietario(convId: string, quien: string, from: string, texto: s
   }).catch(() => {})
 }
 
+/** Días de atraso desde el vencimiento, con la fecha de Argentina (vence el 10 → el 11 es 1, el 14 es 4) */
+function diasDeAtraso(fechaVencimiento: Date): number {
+  const hoy = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))
+  const venc = new Date(fechaVencimiento.toISOString().slice(0, 10))
+  return Math.max(0, Math.round((hoy.getTime() - venc.getTime()) / 86_400_000))
+}
+
 // ── Puente WhatsApp con el equipo ─────────────────────────────────────────────
 const ultimos10 = (n: string) => n.replace(/\D/g, '').slice(-10)
 function esOperador(numero: string): boolean {
@@ -452,7 +459,7 @@ async function manejarPropietario(from: string, texto: string, persona: Persona,
           ? `✅ Cobrado y transferido (${fmt(pago.montoPropietario ?? pago.monto)})`
           : `✅ Cobrado — liquidación pendiente`
       } else if (pago.estado === 'MORA') {
-        const dias = new Date().getDate()
+        const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el vencimiento
         const mora = Math.round(pago.monto * dias / 100)
         estadoLinea = `⚠️ En mora — ${dias} días · ${fmt(mora)} de mora`
       } else {
@@ -517,7 +524,7 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
       respuesta += `✅ *Al día* — alquiler abonado\n`
       respuesta += `Monto: ${fmt(pago.totalConExtras ?? pago.monto)}`
     } else if (pago.estado === 'MORA') {
-      const dias = new Date().getDate()
+      const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el vencimiento
       const moraBase = Math.round(pago.monto * dias / 100)
       const moraNegociada = pago.moraMontoFinal
       respuesta += `⚠️ *En mora*\n`
