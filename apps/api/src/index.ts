@@ -45,7 +45,8 @@ const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://lo
   .split(',')
   .map((o) => o.trim())
 app.use(cors({ origin: corsOrigins, credentials: true }))
-app.use(express.json())
+// Se guarda el cuerpo original: el webhook de WhatsApp verifica con él la firma de Meta
+app.use(express.json({ verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = buf } }))
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')))
 
 // Health check (sin auth)

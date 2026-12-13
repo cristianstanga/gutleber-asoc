@@ -60,6 +60,7 @@ services:
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
       # Píxel de Meta: API de conversiones del sitio
       META_PIXEL_TOKEN: ${META_PIXEL_TOKEN:-}
+      META_APP_SECRET: ${META_APP_SECRET:-}
       META_PIXEL_ID: ${META_PIXEL_ID:-1632336601543491}
       # Catálogo oficial de WhatsApp (Meta Commerce)
       META_CATALOGO_ID: ${META_CATALOGO_ID:-}

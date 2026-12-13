@@ -1,4 +1,5 @@
-import { Router } from 'express'
+import { Router, type Request } from 'express'
+import crypto from 'crypto'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
 import { sendText, descargarMediaMeta, sendAudioUrl, sendImageUrl, sendVideoUrl, sendDocumentUrl, sendReaction } from '../services/whatsapp-meta'
@@ -29,7 +30,38 @@ router.get('/', (req, res) => {
 })
 
 // POST — Meta envía mensajes entrantes aquí
+/**
+ * Meta firma cada aviso con la clave secreta de la app (X-Hub-Signature-256 = HMAC-SHA256 del cuerpo).
+ * Sin firma válida no se procesa: evita que alguien mande mensajes "falsos" — por ejemplo haciéndose
+ * pasar por un operador para que el puente le escriba a un cliente desde el número oficial.
+ * Sin META_APP_SECRET cargada se procesa igual (como antes) y queda un aviso en el log.
+ */
+let avisoSinClave = false
+let ultimaAlertaFirma = 0
+function firmaValida(req: Request): boolean {
+  const secreto = process.env.META_APP_SECRET?.trim()
+  if (!secreto) {
+    if (!avisoSinClave) { logger.warn('⚠️ META_APP_SECRET sin cargar — el webhook no verifica la firma de Meta'); avisoSinClave = true }
+    return true
+  }
+  const raw = (req as unknown as { rawBody?: Buffer }).rawBody
+  const firma = String(req.headers['x-hub-signature-256'] ?? '')
+  if (!raw || !firma.startsWith('sha256=')) return false
+  const esperada = Buffer.from('sha256=' + crypto.createHmac('sha256', secreto).update(raw).digest('hex'))
+  const recibida = Buffer.from(firma)
+  return esperada.length === recibida.length && crypto.timingSafeEqual(esperada, recibida)
+}
+
 router.post('/', async (req, res) => {
+  if (!firmaValida(req)) {
+    logger.warn({ ip: req.headers['x-forwarded-for'] }, '🚫 Webhook de WhatsApp con firma inválida — descartado')
+    // Si pasa seguido puede ser la clave mal cargada (se estarían perdiendo los mensajes): avisar, máx. 1 por hora
+    if (Date.now() - ultimaAlertaFirma > 60 * 60_000) {
+      ultimaAlertaFirma = Date.now()
+      alertarOperadores('llegó un aviso de WhatsApp con firma inválida y se descartó. Si los mensajes de los clientes no están entrando, revisar META_APP_SECRET en Dokploy', { tipo: 'sistema' }).catch(() => {})
+    }
+    return res.sendStatus(401)
+  }
   // Siempre 200 inmediato — Meta reintenta si no responde rápido
   res.sendStatus(200)
 
