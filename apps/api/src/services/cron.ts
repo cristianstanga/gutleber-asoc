@@ -17,7 +17,6 @@ import { alertarOperadores } from './alertas-operador'
 import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
 import { catalogoConfigurado, sincronizarCatalogoMeta } from './catalogo-meta'
 import { retomarConversacionesDesatendidas } from './atencion'
-import { avisarSinPagar, contratosSinCobroDelMes } from './avisos-cobro'
 import { enviarResumenesCuatrimestrales } from './resultado'
 import { exec } from 'child_process'
 import { promisify } from 'util'
@@ -67,23 +66,10 @@ export function initCron() {
   // Los cobros del mes los crea Cintia a mano (cada uno con sus ítems) y manda el aviso desde Pagos.
   // Ya no se generan solos ni sale un recordatorio genérico el día 1 (decisión 2026-12-13).
 
-  // Día 5 (o el hábil siguiente), 10 hs — aviso del mes a los que todavía no pagaron
-  // (no repite a quien se le mandó en las últimas 24 hs) + aviso a Cintia de los cobros que faltan crear
-  cron.schedule('0 10 * * 1-5', async () => {
-    if (!mismoDia(hoyAR(), diaHabilDesde(hoyAR(), 5))) return
-    try {
-      const r = await avisarSinPagar('Automático', true, true)
-      const faltan = await contratosSinCobroDelMes()
-      logger.info({ ...r, faltanCrear: faltan.length }, '📄 Avisos de cobro del día 5')
-      const partes: string[] = [`día 5: se mandó el aviso del mes a ${r.enviados} inquilinos que no pagaron`]
-      if (r.omitidos.length) partes.push(`no se pudo: ${r.omitidos.join(' · ')}`)
-      if (faltan.length) partes.push(`faltan crear los cobros de: ${faltan.map((v) => v.propiedad.direccion).join(', ')}`)
-      await alertarOperadores(partes.join('. '), { url: '/pagos' })
-    } catch (err) { logger.error({ err }, 'Error en avisos del día 5') }
-  }, TZ)
 
-  // Día de vencimiento (10 o lunes siguiente), 8:30 hs — "hoy vence, desde mañana corre la mora"
-  cron.schedule('30 8 * * 1-5', async () => {
+  // Día de vencimiento (10 o día hábil siguiente), 9 hs — recordatorio cordial a quienes no pagaron:
+  // "hoy es el último día sin mora; desde mañana corre la mora del 1 % diario según contrato"
+  cron.schedule('0 9 * * 1-5', async () => {
     if (!mismoDia(hoyAR(), vencimientoDelMes(hoyAR()))) return
     logger.info('⏰ Cron: aviso de vencimiento del día a quienes no pagaron...')
     await avisoVenceHoy()
@@ -309,7 +295,7 @@ async function avisoVenceHoy() {
       const dias = hoy <= p.fechaVencimiento ? 0 : Math.round((hoy.getTime() - inicioMes.getTime()) / 86_400_000) + 1
       const mora = dias > 0 ? Math.round((p.monto * dias) / 100) : 0
       if (mora > 0) conMora = true
-      total += p.monto + mora
+      total += (p.totalConExtras ?? p.monto) + mora // con los ítems del mes (corte de pasto, limpieza…)
     }
     // Solo el mes actual → "hoy vence"; si arrastra meses anteriores → estado de deuda completo
     const soloHoy = pagos.every((p) => mismoDia(p.fechaVencimiento, hoy))
@@ -317,7 +303,9 @@ async function avisoVenceHoy() {
     const direccion = pagos[0].propiedad?.direccion ?? 'su propiedad'
     try {
       if (soloHoy) {
-        await sendTemplate(numInq, 'gutleber_vence_hoy', [persona.nombre, direccion, formatARS(total)])
+        // Texto cordial (v2, cierra con "Estamos a disposición"); si todavía no está aprobada, la anterior
+        await sendTemplate(numInq, 'gutleber_vence_hoy_v2', [persona.nombre, direccion, formatARS(total)])
+          .catch(() => sendTemplate(numInq, 'gutleber_vence_hoy', [persona.nombre, direccion, formatARS(total)]))
       } else {
         const meses = [...new Set(pagos.map((p) => nombreMes(p.fechaVencimiento)))]
         const periodo = (meses.length > 1 ? `${meses.slice(0, -1).join(', ')} y ${meses[meses.length - 1]}` : meses[0]) +
