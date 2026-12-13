@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { prisma } from '../index'
 import { authMiddleware, requireAdmin, AuthRequest } from '../middleware/auth'
+import { categorizarGasto, CATEGORIAS_GASTO } from '../services/resultado'
 
 const router = Router()
 
@@ -23,7 +24,7 @@ router.get('/', async (req, res) => {
 // Crear gasto
 router.post('/', async (req, res) => {
   try {
-    const { descripcion, monto, fecha, propiedadId, vinculoId } = req.body
+    const { descripcion, monto, fecha, propiedadId, vinculoId, categoria } = req.body
     if (!descripcion || !monto) {
       return res.status(400).json({ error: 'descripcion y monto son requeridos' })
     }
@@ -31,6 +32,7 @@ router.post('/', async (req, res) => {
       data: {
         descripcion,
         monto: Number(monto),
+        categoria: (CATEGORIAS_GASTO as readonly string[]).includes(categoria) ? categoria : categorizarGasto(String(descripcion)),
         fecha: fecha ? new Date(fecha) : new Date(),
         propiedadId: propiedadId || null,
         vinculoId: vinculoId || null,
@@ -46,12 +48,13 @@ router.post('/', async (req, res) => {
 // Actualizar gasto (descripcion, monto, fecha, estado)
 router.patch('/:id', async (req, res) => {
   try {
-    const { descripcion, monto, fecha, estado } = req.body
+    const { descripcion, monto, fecha, estado, categoria } = req.body
     const data: Record<string, unknown> = {}
     if (descripcion !== undefined) data.descripcion = descripcion
     if (monto !== undefined) data.monto = Number(monto)
     if (fecha !== undefined) data.fecha = new Date(fecha)
     if (estado !== undefined) data.estado = estado
+    if (categoria !== undefined && (CATEGORIAS_GASTO as readonly string[]).includes(categoria)) data.categoria = categoria
 
     const gasto = await prisma.gasto.update({
       where: { id: req.params.id },

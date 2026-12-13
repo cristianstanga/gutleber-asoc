@@ -226,6 +226,7 @@ model Gasto {
   monto       Float
   fecha       DateTime    @default(now())
   estado      EstadoGasto @default(PENDIENTE)
+  categoria   String?     // IMPUESTOS | EXPENSAS | ARREGLOS | SERVICIOS | OTROS (se deduce de la descripción si no se elige)
   propiedadId String?
   vinculoId   String?
   pagoId      String?     // se vincula al pago de liquidación cuando se aplica

@@ -2,6 +2,7 @@ import { Router } from 'express'
 import fs from 'fs'
 import path from 'path'
 import { prisma } from '../index'
+import { resultadoConComparacion, enviarResumenesCuatrimestrales } from '../services/resultado'
 import { upload, uploadVideo, uploadTour360, getPublicUrl, guardarBuffer } from '../services/upload'
 import { publicarPropiedad, publicarHistoria, eliminarPublicacion } from '../services/instagram'
 import { generarCarruselIG, generarHistoriaIG, captionIG } from '../services/placas-ig'
@@ -47,6 +48,26 @@ router.get('/mis', async (req: AuthRequest, res) => {
 })
 
 // Analytics de una propiedad para el propietario
+// GET /:id/resultado — "Resultado de tu propiedad" (últimos 12 meses + comparación con el año anterior)
+router.get('/:id/resultado', async (req: AuthRequest, res) => {
+  const propiedadId = req.params.id
+  if (req.userRol === 'PROPIETARIO') {
+    const prop = await prisma.propiedad.findUnique({ where: { id: propiedadId }, select: { propietarioId: true } })
+    if (prop?.propietarioId !== req.userPersonaId) return res.status(403).json({ error: 'Sin acceso' })
+  }
+  try {
+    res.json(await resultadoConComparacion(propiedadId, Number(req.query.meses) || 12))
+  } catch (err) {
+    res.status(500).json({ error: err instanceof Error ? err.message : 'Error calculando el resultado' })
+  }
+})
+
+// POST /:id/resultado/enviar — manda ahora el resumen del último cuatrimestre al propietario (admin)
+router.post('/:id/resultado/enviar', requireAdmin, async (req: AuthRequest, res) => {
+  try { res.json(await enviarResumenesCuatrimestrales(req.params.id)) }
+  catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : 'Error' }) }
+})
+
 router.get('/:id/analytics', async (req: AuthRequest, res) => {
   const propiedadId = req.params.id
 

@@ -17,6 +17,7 @@ import { alertarOperadores } from './alertas-operador'
 import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
 import { catalogoConfigurado, sincronizarCatalogoMeta } from './catalogo-meta'
 import { retomarConversacionesDesatendidas } from './atencion'
+import { enviarResumenesCuatrimestrales } from './resultado'
 import { exec } from 'child_process'
 import { promisify } from 'util'
 import fs from 'fs'
@@ -112,6 +113,23 @@ export function initCron() {
     await alertarContratosVencer()
   }, TZ)
 
+
+  // Primer día hábil de enero, mayo y septiembre, 10 hs — resumen cuatrimestral a cada propietario
+  cron.schedule('0 10 1-7 1,5,9 *', async () => {
+    const hoy = hoyAR()
+    const dow = hoy.getUTCDay()
+    if (dow === 0 || dow === 6) return
+    // es el primer hábil si ningún día anterior del mes fue hábil
+    for (let d = 1; d < hoy.getUTCDate(); d++) {
+      const w = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), d)).getUTCDay()
+      if (w !== 0 && w !== 6) return
+    }
+    try {
+      const r = await enviarResumenesCuatrimestrales()
+      logger.info(r, '📊 Resúmenes cuatrimestrales enviados')
+      if (r.omitidos.length) await alertarOperadores(`resúmenes cuatrimestrales: se mandaron ${r.enviados}. No se pudo: ${r.omitidos.join(' · ')}`)
+    } catch (err) { logger.error({ err }, 'Error en resúmenes cuatrimestrales') }
+  }, TZ)
 
   // Cada 5 min — conversaciones en manos del equipo sin respuesta hace más de 30 min: las retoma el agente
   cron.schedule('*/5 * * * *', async () => {

@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { prisma, logger } from '../index'
+import { categorizarGasto } from '../services/resultado'
 import { EstadoPago } from '@prisma/client'
 import { AuthRequest, requireAdmin } from '../middleware/auth'
 import {
@@ -546,6 +547,20 @@ router.post('/:id/liquidacion', async (req, res) => {
     await prisma.gasto.updateMany({
       where: { id: { in: gastosIds } },
       data: { estado: 'APLICADO', pagoId: req.params.id },
+    })
+  }
+
+  // Los gastos cargados en el momento de liquidar se guardan uno por uno (con categoría),
+  // así el resumen del propietario puede separarlos (antes solo quedaba el total)
+  const gastosNuevos = ((req.body.gastosExtra || []) as { descripcion: string; monto: number }[]).filter((g) => g.descripcion && Number(g.monto) > 0)
+  if (gastosNuevos.length > 0) {
+    const pagoInfo = await prisma.pago.findUnique({ where: { id: req.params.id }, select: { propiedadId: true, vinculoId: true } })
+    await prisma.gasto.createMany({
+      data: gastosNuevos.map((g) => ({
+        descripcion: g.descripcion, monto: Number(g.monto), estado: 'APLICADO' as const, pagoId: req.params.id,
+        propiedadId: pagoInfo?.propiedadId ?? null, vinculoId: pagoInfo?.vinculoId ?? null,
+        categoria: categorizarGasto(g.descripcion),
+      })),
     })
   }
 

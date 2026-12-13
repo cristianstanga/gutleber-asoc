@@ -9,6 +9,7 @@ import {
   DollarSign, ChevronDown, ChevronUp, FileDown,
 } from 'lucide-react'
 import { api, formatARS, formatFecha } from '../lib/api'
+import ResultadoPropiedad from '../components/ResultadoPropiedad'
 import { useAuthStore } from '../store/auth'
 
 interface Pago { id: string; monto: number; totalConExtras?: number | null; montoPropietario?: number | null; estado: string; fechaVencimiento: string; pagadoAlPropietario: boolean }
@@ -73,6 +74,7 @@ function AnalyticsPanel({ propiedadId }: { propiedadId: string }) {
 
   return (
     <div className="border-t border-crema bg-gray-50/50 p-5 space-y-6">
+      <ResultadoPropiedad propiedadId={propiedadId} />
 
 
       {/* ── Fila 2: Flujo de caja ─────────────────────────────────────────────── */}

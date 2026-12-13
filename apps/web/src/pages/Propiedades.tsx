@@ -6,6 +6,7 @@ import { api, formatARS } from '../lib/api'
 import FormPropiedad from '../components/FormPropiedad'
 import ImageUpload from '../components/ImageUpload'
 import CatalogoWhatsApp from '../components/CatalogoWhatsApp'
+import ResultadoPropiedad from '../components/ResultadoPropiedad'
 
 interface Imagen { id: string; url: string; orden: number }
 interface VideoItem { id: string; url: string; orden: number; titulo?: string }
@@ -588,6 +589,13 @@ export default function Propiedades() {
               </div>
               <ImageUpload propiedadId={prop.id} imagenes={prop.imagenes} videos={prop.videos || []} tours360={prop.tours360 || []} />
             </div>
+
+            {/* Resultado para el propietario (lo mismo que ve él en su panel) */}
+            {prop.vinculos?.some((v) => v.tipo === 'ALQUILER') && (
+              <div className="card p-5">
+                <ResultadoPropiedad propiedadId={prop.id} puedeEnviar />
+              </div>
+            )}
 
             {/* Contratos activos */}
             {prop.vinculos && prop.vinculos.length > 0 && (
