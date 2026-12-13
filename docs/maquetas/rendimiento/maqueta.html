@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rendimiento de tu inversión — maqueta</title>
+<style>
+@font-face { font-family: P; font-weight: 400; src: url('../../../apps/api/assets/fonts/Poppins-Regular.ttf'); }
+@font-face { font-family: P; font-weight: 500; src: url('../../../apps/api/assets/fonts/Poppins-Medium.ttf'); }
+@font-face { font-family: P; font-weight: 700; src: url('../../../apps/api/assets/fonts/Poppins-Bold.ttf'); }
+:root { --negro:#121212; --oscuro:#2B2B2B; --medio:#A0A0A0; --claro:#E9E9E7; --roto:#F7F7F5; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: P, system-ui, sans-serif; background: var(--roto); color: var(--negro); padding: 24px 16px 40px; }
+.wrap { max-width: 920px; margin: 0 auto; }
+.ejemplo { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #9a6b00; background: #fff7e0; border: 1px solid #f3dc9a; display: inline-block; padding: 3px 10px; border-radius: 20px; }
+h1 { font-weight: 500; font-size: 24px; margin-top: 10px; }
+.sub { color: #666; font-size: 13px; margin-top: 2px; }
+.card { background: #fff; border: 1px solid var(--claro); border-radius: 14px; padding: 18px; }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 18px; }
+.kpi .t { font-size: 11px; color: #777; text-transform: uppercase; letter-spacing: .08em; }
+.kpi .v { font-size: 26px; font-weight: 500; margin-top: 4px; }
+.kpi .n { font-size: 12px; color: #777; margin-top: 2px; }
+.kpi.destacado { background: var(--negro); color: #fff; border-color: var(--negro); }
+.kpi.destacado .t, .kpi.destacado .n { color: var(--medio); }
+.grid2 { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; margin-top: 12px; }
+h2 { font-weight: 500; font-size: 15px; }
+.chico { font-size: 12px; color: #777; }
+.barra { display: flex; height: 34px; border-radius: 8px; overflow: hidden; margin-top: 14px; }
+.barra div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 11px; font-weight: 500; }
+.leyenda { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; margin-top: 14px; font-size: 13px; }
+.dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+.lista { margin-top: 10px; font-size: 13px; }
+.lista div { display: flex; justify-content: space-between; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--roto); }
+.alerta { margin-top: 12px; background: #f0fdf4; border: 1px solid #bbf7d0; color: #14532d; border-radius: 12px; padding: 12px 14px; font-size: 13px; }
+@media (max-width: 700px) { .kpis { grid-template-columns: 1fr 1fr; } .grid2 { grid-template-columns: 1fr; } .kpi .v { font-size: 22px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="ejemplo">Maqueta · datos de ejemplo</span>
+  <h1>Rendimiento de tu inversión</h1>
+  <p class="sub">Departamento 2 dormitorios · Moritán 1781, Villa Sarita · últimos 12 meses</p>
+
+  <div class="kpis">
+    <div class="card kpi destacado"><div class="t">Rentabilidad neta</div><div class="v">9,4 %</div><div class="n">anual en dólares, sobre el valor</div></div>
+    <div class="card kpi"><div class="t">Rentabilidad bruta</div><div class="v">12,0 %</div><div class="n">alquiler cobrado, antes de costos</div></div>
+    <div class="card kpi"><div class="t">Te quedó limpio</div><div class="v">US$ 5.170</div><div class="n">$ 6.466.000 en el año</div></div>
+    <div class="card kpi"><div class="t">Ocupación</div><div class="v">11 / 12</div><div class="n">1 mes sin alquilar</div></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>De cada $100 de alquiler, ¿cuánto te queda?</h2>
+      <p class="chico">Sobre lo que hubiera rendido alquilada los 12 meses ($ 8.980.000)</p>
+      <div class="barra">
+        <div style="width:73%;background:var(--negro)">$73 limpios</div>
+        <div style="width:8%;background:#4b5563">8</div>
+        <div style="width:7%;background:#9ca3af">7</div>
+        <div style="width:4%;background:#c7c9cc;color:#121212">4</div>
+        <div style="width:4%;background:#d6d3d1;color:#121212">4</div>
+        <div style="width:4%;background:#e7e5e4;color:#121212">4</div>
+      </div>
+      <div class="leyenda">
+        <span><span class="dot" style="background:var(--negro)"></span>Te queda limpio</span><b>$73</b>
+        <span><span class="dot" style="background:#4b5563"></span>Mes sin alquilar (vacancia)</span><span>$8</span>
+        <span><span class="dot" style="background:#9ca3af"></span>Honorarios de administración</span><span>$7</span>
+        <span><span class="dot" style="background:#c7c9cc"></span>Impuestos (inmobiliario, tasas)</span><span>$4</span>
+        <span><span class="dot" style="background:#d6d3d1"></span>Arreglos y mantenimiento</span><span>$4</span>
+        <span><span class="dot" style="background:#e7e5e4"></span>Expensas y servicios a tu cargo</span><span>$4</span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Ingresos y costos, mes a mes</h2>
+      <p class="chico">En pesos · barras: alquiler cobrado · línea: costos</p>
+      <svg id="chart1" viewBox="0 0 360 190" width="100%" style="margin-top:8px"></svg>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h2>Tu alquiler y la inflación</h2>
+      <p class="chico">Ajustes cuatrimestrales por ICL frente al aumento de precios (IPC)</p>
+      <svg id="chart2" viewBox="0 0 360 170" width="100%" style="margin-top:8px"></svg>
+      <div class="alerta">✅ Con los ajustes, tu alquiler <b>le ganó a la inflación</b>: subió 31 % contra 27 % de precios en el año.</div>
+    </div>
+    <div class="card">
+      <h2>Costos del año</h2>
+      <p class="chico">Lo que se descontó o pagaste por la propiedad</p>
+      <div class="lista">
+        <div><span>Honorarios de administración (8 %)</span><b>$ 659.000</b></div>
+        <div><span>Impuesto inmobiliario y tasas</span><b>$ 390.000</b></div>
+        <div><span>Arreglo de calefón (marzo)</span><b>$ 210.000</b></div>
+        <div><span>Pintura entre inquilinos (julio)</span><b>$ 120.000</b></div>
+        <div><span>Expensas a cargo del propietario</span><b>$ 390.000</b></div>
+        <div style="border:0;padding-top:10px"><span><b>Total pagado</b></span><b>$ 1.769.000</b></div>
+        <div style="border:0;color:#6b7280"><span>Además, en julio estuvo sin alquilar: se dejaron de cobrar</span><span style="white-space:nowrap">$ 745.000</span></div>
+      </div>
+      <p class="chico" style="margin-top:10px">Valor de la propiedad según tasación: <b>US$ 55.000</b> · Dólar del día: $ 1.250 (ejemplo)</p>
+    </div>
+  </div>
+</div>
+<script>
+const meses = ['E','F','M','A','M','J','J','A','S','O','N','D']
+const ingresos = [650,650,650,650,745,745,0,745,850,850,850,850]
+const costos = [117,117,327,117,125,125,185,125,133,133,133,133]
+function chart1() {
+  const s = document.getElementById('chart1'), W = 360, x0 = 30, y0 = 165, h = 140, max = 900
+  let g = ''
+  for (const v of [0, 300, 600, 900]) { const y = y0 - v / max * h; g += `<line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="#eee"/><text x="${x0-4}" y="${y+3}" font-size="8" text-anchor="end" fill="#999">${v}k</text>` }
+  const bw = (W - x0) / 12
+  ingresos.forEach((v, i) => { const bh = v / max * h; g += `<rect x="${x0 + i*bw + 4}" y="${y0-bh}" width="${bw-8}" height="${bh}" rx="3" fill="${v ? '#121212' : '#e5e7eb'}"/><text x="${x0 + i*bw + bw/2}" y="${y0+12}" font-size="8" text-anchor="middle" fill="#999">${meses[i]}</text>` })
+  const pts = costos.map((v, i) => `${x0 + i*bw + bw/2},${y0 - v / max * h}`).join(' ')
+  g += `<polyline points="${pts}" fill="none" stroke="#b45309" stroke-width="2"/>`
+  costos.forEach((v, i) => { g += `<circle cx="${x0 + i*bw + bw/2}" cy="${y0 - v / max * h}" r="2.5" fill="#b45309"/>` })
+  g += `<text x="${x0 + 6*bw + bw/2}" y="${y0-30}" font-size="7.5" text-anchor="middle" fill="#6b7280">sin alquilar</text>`
+  s.innerHTML = g
+}
+function chart2() {
+  const s = document.getElementById('chart2'), W = 360, x0 = 30, y0 = 145, h = 120
+  const alq = [100,100,100,100,114.6,114.6,114.6,114.6,130.8,130.8,130.8,130.8]
+  const ipc = [100,102,104,106.5,109,111,113.5,116,118.5,121.5,124,127]
+  const min = 95, max = 145, bw = (W - x0 - 6) / 11
+  let g = ''
+  for (const v of [100, 120, 140]) { const y = y0 - (v-min)/(max-min)*h; g += `<line x1="${x0}" x2="${W}" y1="${y}" y2="${y}" stroke="#eee"/><text x="${x0-4}" y="${y+3}" font-size="8" text-anchor="end" fill="#999">${v}</text>` }
+  const p = (arr) => arr.map((v,i) => `${x0 + i*bw},${y0 - (v-min)/(max-min)*h}`).join(' ')
+  g += `<polyline points="${p(ipc)}" fill="none" stroke="#A0A0A0" stroke-width="2" stroke-dasharray="4 3"/>`
+  g += `<polyline points="${p(alq)}" fill="none" stroke="#121212" stroke-width="2.5"/>`
+  meses.forEach((m,i) => { g += `<text x="${x0 + i*bw}" y="${y0+12}" font-size="8" text-anchor="middle" fill="#999">${m}</text>` })
+  g += `<text x="${W}" y="20" font-size="9" text-anchor="end" fill="#121212">━ Tu alquiler</text><text x="${W}" y="32" font-size="9" text-anchor="end" fill="#888">┅ Inflación</text>`
+  s.innerHTML = g
+}
+chart1(); chart2()
+</script>
+</body>
+</html>
