@@ -85,6 +85,14 @@ export interface ResultadoPeriodo {
 
 /** Resultado de una propiedad entre dos fechas (mes de inicio y fin incluidos) */
 export async function calcularResultado(propiedadId: string, desde: Date, hasta: Date): Promise<ResultadoPeriodo> {
+  // El período no empieza antes de que la propiedad esté en el sistema (si no, los meses previos
+  // parecerían "sin alquilar"). Se usa el primer cobro registrado.
+  const primero = await prisma.pago.findFirst({ where: { propiedadId, tipo: 'ALQUILER' }, orderBy: { fechaVencimiento: 'asc' }, select: { fechaVencimiento: true } })
+  if (primero) {
+    const inicio = new Date(Date.UTC(primero.fechaVencimiento.getUTCFullYear(), primero.fechaVencimiento.getUTCMonth(), 1))
+    if (inicio > desde) desde = inicio
+  }
+  if (desde >= hasta) desde = new Date(Date.UTC(hasta.getUTCFullYear(), hasta.getUTCMonth() - 1, 1))
   const [pagos, gastosDB, vinculo, dolar] = await Promise.all([
     prisma.pago.findMany({
       where: { propiedadId, tipo: 'ALQUILER', fechaVencimiento: { gte: desde, lt: hasta } },
