@@ -105,8 +105,8 @@ router.patch('/:id/confirmar', async (req, res) => {
       `¡Hola ${visita.nombreContacto}! 👋\n\n` +
       `Tu visita a *${direccion}* quedó confirmada para:\n` +
       `📅 ${fechaStr}\n\n` +
-      `Te esperamos. Cualquier consulta, escribinos.\n` +
-      `— *Gutleber & Co.*`
+      `Te esperamos. Si necesitás cambiar el horario, respondé este mensaje.\n\n` +
+      `Estamos a disposición. Gutleber & Co.`
     await sendText(visita.numeroContacto, msg).catch(() => { /* la visita queda confirmada igual */ })
   }
 

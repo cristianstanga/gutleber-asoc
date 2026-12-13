@@ -78,7 +78,7 @@ export async function enviarAvisoCobro(pagoId: string, autor: string, automatico
     const detalle = items.map((i) => `• ${i.descripcion}: ${i.monto < 0 ? '-' : ''}${fmt(Math.abs(i.monto))}`).join('\n')
     wamid = await sendText(tel,
       `Hola ${persona.nombre}, le enviamos el detalle de su alquiler de ${periodoTexto} (${direccion}):\n${detalle}\n\n` +
-      `*Total a pagar: ${fmt(total)}* — vence el ${vencTexto}. Pasado el vencimiento corre la mora según contrato.\n— Gutleber & Co.`)
+      `*Total a pagar: ${fmt(total)}* — vence el ${vencTexto}. Pasado el vencimiento corre la mora según contrato.\n\nEstamos a disposición. Gutleber & Co.`)
     await new Promise((r) => setTimeout(r, 3000))
     await sendPDF(tel, pdf, filename).catch((e) => logger.warn({ err: String(e) }, '⚠️ No se pudo adjuntar el PDF del aviso'))
   }

@@ -369,7 +369,7 @@ router.patch('/:id/marcar-pagado', async (req, res) => {
           const msg =
             `✅ *Hola ${nombre}, se cobró el alquiler*\n\n` +
             `📍 ${dir}\n📅 ${fecha}\n💰 *${fmt(montoTotal)}*${detalle}\n\n` +
-            `En breve procesamos la liquidación.\n_Gutleber & Co._`
+            `En breve procesamos la liquidación.\n\nEstamos a disposición. Gutleber & Co.`
           sendMetaText(tel, msg).catch((e) => logger.error({ err: String(e) }, '❌ Fallback texto libre también falló'))
         })
     }
@@ -441,7 +441,7 @@ router.patch('/:id/pagar-propietario', async (req, res) => {
             `💸 *Hola ${nombre}, transferencia procesada*\n\n` +
             `📍 ${dir}\n📅 ${fecha}\n\n` +
             `Alquiler: ${alquilerTexto}\nHonorarios (${honorariosPct}%): -${fmt(honorarios)}\n` +
-            `━━━━━━━━━━━\n*Total transferido: ${fmt(totalTransferir)}*\n\n_Gutleber & Co._`
+            `━━━━━━━━━━━\n*Total transferido: ${fmt(totalTransferir)}*\n\nEstamos a disposición. Gutleber & Co.`
           sendMetaText(tel, msg).catch((e) => logger.error({ err: String(e) }, '❌ Fallback texto libre también falló'))
         })
     }
