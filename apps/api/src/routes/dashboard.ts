@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { moraDePago } from '../services/mora'
 import { prisma } from '../index'
 import { EstadoPago } from '@prisma/client'
 
@@ -128,11 +129,7 @@ router.get('/', async (_req, res) => {
 
   for (const p of pagosEnMoraDetalle) {
     if (!p.personaId) continue
-    // Mora (según contrato): 1% por día contado desde el día 1 del mes del vencimiento
-    const hoyAR = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))
-    const inicioMes = new Date(Date.UTC(p.fechaVencimiento.getUTCFullYear(), p.fechaVencimiento.getUTCMonth(), 1))
-    const diasMora = Math.max(1, Math.round((hoyAR.getTime() - inicioMes.getTime()) / 86400000) + 1)
-    const montoMora = Math.round(p.monto * diasMora / 100)
+    const { dias: diasMora, monto: montoMora } = moraDePago(p) // regla única: services/mora.ts
 
     if (!deudoresMap.has(p.personaId)) {
       deudoresMap.set(p.personaId, {

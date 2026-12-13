@@ -9,6 +9,7 @@
  *   Lunes 09:00  → alertar contratos por vencer (30 y 7 días)
  */
 
+import { moraDePago, diasDeMora } from './mora'
 import { respaldarEnDrive } from './respaldo-drive'
 import cron from 'node-cron'
 import { prisma, logger } from '../index'
@@ -291,10 +292,7 @@ async function avisoVenceHoy() {
     let total = 0
     let conMora = false
     for (const p of pagos) {
-      // Mora (según contrato, misma fórmula que el panel): si pagó hasta el vencimiento, 0; si no, 1% por día contado desde el día 1 del mes (el 11 → 11%, el 14 → 14%)
-      const inicioMes = new Date(Date.UTC(p.fechaVencimiento.getUTCFullYear(), p.fechaVencimiento.getUTCMonth(), 1))
-      const dias = hoy <= p.fechaVencimiento ? 0 : Math.round((hoy.getTime() - inicioMes.getTime()) / 86_400_000) + 1
-      const mora = dias > 0 ? Math.round((p.monto * dias) / 100) : 0
+      const { monto: mora } = moraDePago(p, hoy) // regla única: services/mora.ts
       if (mora > 0) conMora = true
       total += (p.totalConExtras ?? p.monto) + mora // con los ítems del mes (corte de pasto, limpieza…)
     }
@@ -379,14 +377,15 @@ async function avisarPropietarioMora() {
 
 export async function marcarMora() {
   const hoy = hoyAR()
-  const result = await prisma.pago.updateMany({
-    where: {
-      estado: EstadoPago.PENDIENTE,
-      tipo: TipoPago.ALQUILER,
-      fechaVencimiento: { lt: hoy },
-    },
-    data: { estado: EstadoPago.MORA },
+  const candidatos = await prisma.pago.findMany({
+    where: { estado: EstadoPago.PENDIENTE, tipo: TipoPago.ALQUILER, fechaVencimiento: { lt: hoy } },
+    select: { id: true, fechaVencimiento: true },
   })
+  // Si el 10 cayó fin de semana, el lunes todavía está en plazo (regla única: services/mora.ts)
+  const ids = candidatos.filter((p) => diasDeMora(p.fechaVencimiento, hoy) > 0).map((p) => p.id)
+  const result = ids.length
+    ? await prisma.pago.updateMany({ where: { id: { in: ids } }, data: { estado: EstadoPago.MORA } })
+    : { count: 0 }
 
   if (result.count > 0) {
     logger.warn(`⚠️  ${result.count} pagos marcados en MORA`)

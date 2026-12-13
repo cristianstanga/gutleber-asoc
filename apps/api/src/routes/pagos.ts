@@ -1,4 +1,5 @@
 import { Router } from 'express'
+import { diasDeMora } from '../services/mora'
 import { prisma, logger } from '../index'
 import { categorizarGasto } from '../services/resultado'
 import { enviarAvisoCobro, armarAviso, avisarSinPagar, cobrosSinPagarDelMes, contratosSinCobroDelMes } from '../services/avisos-cobro'
@@ -288,7 +289,7 @@ router.post('/', async (req, res) => {
         nroRecibo,
         vinculoId, propiedadId, personaId,
         // Si el vencimiento ya pasó (alquiler), nace en mora: no espera al repaso de la noche
-        estado: tipo === 'ALQUILER' && new Date(fechaVencimiento) < hoyAR() ? EstadoPago.MORA : EstadoPago.PENDIENTE,
+        estado: tipo === 'ALQUILER' && diasDeMora(String(fechaVencimiento), hoyAR()) > 0 ? EstadoPago.MORA : EstadoPago.PENDIENTE,
       },
       include: { persona: true, propiedad: true, vinculo: true },
     })

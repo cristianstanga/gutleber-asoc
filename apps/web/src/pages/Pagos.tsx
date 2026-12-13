@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { moraDePago, montoMora, vencimientoEfectivo } from '../lib/mora'
 import { useLocation } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -136,13 +137,9 @@ interface ModalCobroProps {
 
 function calcularMora(pago: Pago): { dias: number; monto: number } | null {
   if (pago.estado === 'PAGADO') return null
-  // Mora (según contrato): si pagó hasta el vencimiento, 0; si no, 1% por día contado desde el día 1 del mes (el 11 → 11%, el 14 → 14%).
-  // Se cuenta con la fecha de Argentina. Es una sugerencia: al cobrar se puede editar.
-  const hoyAR = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))
-  const venc = new Date(pago.fechaVencimiento.slice(0, 10))
-  const inicioMes = new Date(Date.UTC(venc.getUTCFullYear(), venc.getUTCMonth(), 1))
-  const dias = hoyAR <= venc ? 0 : Math.round((hoyAR.getTime() - inicioMes.getTime()) / 86_400_000) + 1
-  return { dias, monto: Math.round(pago.monto * dias / 100) }
+  // Regla única del contrato (lib/mora.ts). Es una sugerencia: al cobrar se puede editar.
+  const { dias } = moraDePago(pago)
+  return { dias, monto: montoMora(pago.monto, dias) }
 }
 
 function ModalCobro({ pago, vinculo, onClose, onCobrado }: ModalCobroProps) {
@@ -416,8 +413,9 @@ function ModalNuevoPago({ vinculo, onClose, onCreated }: ModalNuevoPagoProps) {
       .replace(/^\w/, c => c.toUpperCase())
   )
   const [fechaVenc, setFechaVenc] = useState(() => {
-    const d = new Date(hoy.getFullYear(), hoy.getMonth(), 10)
-    return d.toISOString().slice(0, 10)
+    // El 10, o el lunes siguiente si cae fin de semana
+    const diez = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-10`
+    return vencimientoEfectivo(diez).toISOString().slice(0, 10)
   })
   const [monto, setMonto] = useState(vinculo.alquilerActual ?? vinculo.alquilerInicial ?? 0)
   const [formaPago, setFormaPago] = useState('Efectivo')

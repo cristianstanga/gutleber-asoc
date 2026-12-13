@@ -1,4 +1,5 @@
 import { Router, type Request } from 'express'
+import { moraDePago, diasDeMora, montoMora } from '../services/mora'
 import crypto from 'crypto'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
@@ -339,14 +340,6 @@ function avisarPropietario(convId: string, quien: string, from: string, texto: s
   }).catch(() => {})
 }
 
-/** Días de mora (según contrato): si pagó hasta el vencimiento, 0; si no, 1% por día contado desde el día 1 del mes (el 11 → 11%, el 14 → 14%) */
-function diasDeAtraso(fechaVencimiento: Date): number {
-  const hoy = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))
-  const venc = new Date(fechaVencimiento.toISOString().slice(0, 10))
-  if (hoy <= venc) return 0
-  const inicioMes = new Date(Date.UTC(venc.getUTCFullYear(), venc.getUTCMonth(), 1))
-  return Math.round((hoy.getTime() - inicioMes.getTime()) / 86_400_000) + 1
-}
 
 // ── Puente WhatsApp con el equipo ─────────────────────────────────────────────
 const ultimos10 = (n: string) => n.replace(/\D/g, '').slice(-10)
@@ -495,8 +488,7 @@ async function manejarPropietario(from: string, texto: string, persona: Persona,
           ? `✅ Cobrado y transferido (${fmt(pago.montoPropietario ?? pago.monto)})`
           : `✅ Cobrado — liquidación pendiente`
       } else if (pago.estado === 'MORA') {
-        const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el 1 del mes
-        const mora = Math.round(pago.monto * dias / 100)
+        const { dias, monto: mora } = moraDePago(pago) // regla única: services/mora.ts
         estadoLinea = `⚠️ En mora — ${dias} días · ${fmt(mora)} de mora`
       } else {
         estadoLinea = `🕐 Pendiente — vence ${new Date(pago.fechaVencimiento).toLocaleDateString('es-AR')}`
@@ -560,8 +552,8 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
       respuesta += `✅ *Al día* — alquiler abonado\n`
       respuesta += `Monto: ${fmt(pago.totalConExtras ?? pago.monto)}`
     } else if (pago.estado === 'MORA') {
-      const dias = diasDeAtraso(pago.fechaVencimiento) // 1% por día desde el 1 del mes
-      const moraBase = Math.round(pago.monto * dias / 100)
+      const dias = diasDeMora(pago.fechaVencimiento) // regla única: services/mora.ts
+      const moraBase = montoMora(pago.monto, dias)
       const moraNegociada = pago.moraMontoFinal
       respuesta += `⚠️ *En mora*\n`
       respuesta += `Alquiler del mes: ${fmt(pago.monto)}\n`
