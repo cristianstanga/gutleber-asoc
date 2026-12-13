@@ -17,6 +17,7 @@ import { alertarOperadores } from './alertas-operador'
 import { generarPropuestas, aplicarPropuestasVencidas } from './ajustes'
 import { catalogoConfigurado, sincronizarCatalogoMeta } from './catalogo-meta'
 import { retomarConversacionesDesatendidas } from './atencion'
+import { avisarSinPagar, contratosSinCobroDelMes } from './avisos-cobro'
 import { enviarResumenesCuatrimestrales } from './resultado'
 import { exec } from 'child_process'
 import { promisify } from 'util'
@@ -63,17 +64,22 @@ export function initCron() {
     logger.warn('⏸️  Tareas programadas desactivadas fuera de producción (CRON_LOCAL=true para activarlas)')
     return
   }
-  // Día 1 — generar pagos del mes (vencimiento: el 10 o el lunes siguiente)
-  cron.schedule('0 8 1 * *', async () => {
-    logger.info('⏰ Cron: generando pagos del mes...')
-    await generarPagosMensuales()
-  }, TZ)
+  // Los cobros del mes los crea Cintia a mano (cada uno con sus ítems) y manda el aviso desde Pagos.
+  // Ya no se generan solos ni sale un recordatorio genérico el día 1 (decisión 2026-12-13).
 
-  // Primer día hábil del mes, 9 hs — recordatorio de vencimiento a inquilinos
-  cron.schedule('0 9 * * 1-5', async () => {
-    if (!mismoDia(hoyAR(), diaHabilDesde(hoyAR(), 1))) return
-    logger.info('⏰ Cron: recordatorio de vencimiento a inquilinos...')
-    await recordatorioInquilinoVencimiento()
+  // Día 5 (o el hábil siguiente), 10 hs — aviso del mes a los que todavía no pagaron
+  // (no repite a quien se le mandó en las últimas 24 hs) + aviso a Cintia de los cobros que faltan crear
+  cron.schedule('0 10 * * 1-5', async () => {
+    if (!mismoDia(hoyAR(), diaHabilDesde(hoyAR(), 5))) return
+    try {
+      const r = await avisarSinPagar('Automático', true, true)
+      const faltan = await contratosSinCobroDelMes()
+      logger.info({ ...r, faltanCrear: faltan.length }, '📄 Avisos de cobro del día 5')
+      const partes: string[] = [`día 5: se mandó el aviso del mes a ${r.enviados} inquilinos que no pagaron`]
+      if (r.omitidos.length) partes.push(`no se pudo: ${r.omitidos.join(' · ')}`)
+      if (faltan.length) partes.push(`faltan crear los cobros de: ${faltan.map((v) => v.propiedad.direccion).join(', ')}`)
+      await alertarOperadores(partes.join('. '), { url: '/pagos' })
+    } catch (err) { logger.error({ err }, 'Error en avisos del día 5') }
   }, TZ)
 
   // Día de vencimiento (10 o lunes siguiente), 8:30 hs — "hoy vence, desde mañana corre la mora"

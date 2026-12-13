@@ -4,7 +4,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   CreditCard, Send, CheckCircle, ChevronRight,
   Plus, Minus, Trash2, FileText, X, Building2, User, Calendar,
-  Home, Receipt, Wrench, Percent, RotateCcw, FileDown, AlertTriangle, ArrowUpCircle
+  Home, Receipt, Wrench, Percent, RotateCcw, FileDown, AlertTriangle, ArrowUpCircle, AlertCircle
 } from 'lucide-react'
 import { api, formatARS, formatFecha } from '../lib/api'
 import { useAuthStore } from '../store/auth'
@@ -75,7 +75,20 @@ interface Pago {
   vinculoId?: string
   persona?: Persona
   propiedad?: { direccion: string; propietario?: { nombre: string; apellido: string } }
+  avisos?: AvisoCobro[]
 }
+
+interface AvisoCobro {
+  id: string
+  enviadoPor: string
+  automatico: boolean
+  total: number
+  estado: string
+  createdAt: string
+}
+
+const ESTADO_AVISO: Record<string, string> = { enviado: '✓ enviado', sent: '✓ enviado', delivered: '✓✓ entregado', read: '✓✓ leído', failed: '⚠️ no se entregó' }
+const fechaHora = (iso: string) => new Date(iso).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
 
@@ -1031,6 +1044,15 @@ function PanelPagos({ vinculo, onBack }: PanelPagosProps) {
     },
   })
 
+  const enviarAviso = useMutation({
+    mutationFn: (id: string) => api.post(`/pagos/${id}/aviso`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['pagos', vinculo.id] }); toast2('Aviso del mes enviado por WhatsApp ✓') },
+    onError: (e: unknown) => {
+      const msg = (e as { response?: { data?: { error?: string } } })?.response?.data?.error || 'No se pudo enviar el aviso'
+      toast2(msg)
+    },
+  })
+
   const enviarWA = useMutation({
     mutationFn: (id: string) => api.post(`/pagos/${id}/enviar-whatsapp`),
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['pagos', vinculo.id] }); toast2('Recibo enviado por WhatsApp ✓') },
@@ -1253,6 +1275,36 @@ function PanelPagos({ vinculo, onBack }: PanelPagosProps) {
                           >
                             <CheckCircle size={13} /> Cobrar
                           </button>
+                          {(() => {
+                            const ult = p.avisos?.[0]
+                            const totalActual = p.totalConExtras ?? p.monto
+                            const cambio = ult && Math.round(ult.total) !== Math.round(totalActual)
+                            return (
+                              <>
+                                <button
+                                  onClick={() => {
+                                    const msg = ult
+                                      ? `Ya se le envió el aviso el ${fechaHora(ult.createdAt)} (${ult.enviadoPor}). ¿Reenviarlo?`
+                                      : `¿Enviar el aviso del mes con el desglose (${formatARS(totalActual)}) por WhatsApp?`
+                                    if (confirm(msg)) enviarAviso.mutate(p.id)
+                                  }}
+                                  disabled={enviarAviso.isPending}
+                                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-crema hover:bg-arena/40 text-carbon text-xs font-medium transition-colors whitespace-nowrap"
+                                >
+                                  <Send size={12} /> {ult ? 'Reenviar aviso' : 'Enviar aviso'}
+                                </button>
+                                {ult ? (
+                                  <span className="text-[10px] text-piedra leading-tight" title={(p.avisos ?? []).map(a => `${fechaHora(a.createdAt)} · ${a.enviadoPor} · ${formatARS(a.total)} · ${ESTADO_AVISO[a.estado] ?? a.estado}`).join('\n')}>
+                                    Avisado {fechaHora(ult.createdAt)} · {ult.enviadoPor}<br />
+                                    {ESTADO_AVISO[ult.estado] ?? ult.estado}{(p.avisos?.length ?? 0) > 1 ? ` · ${p.avisos!.length} envíos` : ''}
+                                    {cambio && <span className="block text-amber-700 font-semibold">Cambió desde el aviso ({formatARS(ult.total)} → {formatARS(totalActual)}): reenviar</span>}
+                                  </span>
+                                ) : (
+                                  <span className="text-[10px] text-amber-700">Sin aviso enviado</span>
+                                )}
+                              </>
+                            )
+                          })()}
                           {!p.anticipadoAlPropietario && esAdmin && (
                             <button
                               onClick={() => { if (confirm('¿Adelantar el alquiler al propietario antes de cobrar al inquilino?')) anticiparPropietario.mutate(p.id) }}
@@ -1463,6 +1515,72 @@ function PanelPagos({ vinculo, onBack }: PanelPagosProps) {
   )
 }
 
+// ─── Estado del mes: quién no pagó, quién no tiene cobro creado, y el envío masivo ─────
+
+interface EstadoMes {
+  sinCobro: { vinculoId: string; direccion: string; inquilino: string }[]
+  impagos: { pagoId: string; vinculoId: string | null; direccion: string; inquilino: string; estado: string; total: number; fechaVencimiento: string; ultimoAviso: AvisoCobro | null }[]
+}
+
+function EstadoDelMes({ mesLabel, onElegir }: { mesLabel: string; onElegir: (vinculoId: string) => void }) {
+  const qc = useQueryClient()
+  const [msg, setMsg] = useState('')
+  const { data, isLoading } = useQuery<EstadoMes>({ queryKey: ['estado-mes'], queryFn: () => api.get('/pagos/estado-mes').then(r => r.data) })
+  const masivo = useMutation({
+    mutationFn: () => api.post('/pagos/avisos/sin-pagar').then(r => r.data as { enviados: number; omitidos: string[] }),
+    onSuccess: (r) => {
+      setMsg(`Se enviaron ${r.enviados} avisos.` + (r.omitidos.length ? ` No se pudo: ${r.omitidos.join(' · ')}` : ''))
+      qc.invalidateQueries({ queryKey: ['estado-mes'] }); qc.invalidateQueries({ queryKey: ['pagos'] })
+    },
+    onError: () => setMsg('No se pudieron enviar los avisos'),
+  })
+  if (isLoading || !data) return <p className="p-4 text-sm text-piedra animate-pulse">Cargando…</p>
+  const hace24 = Date.now() - 24 * 60 * 60_000
+  const aMandar = data.impagos.filter(i => !i.ultimoAviso || new Date(i.ultimoAviso.createdAt).getTime() < hace24).length
+  return (
+    <div className="flex-1 overflow-y-auto">
+      <div className="p-3 border-b border-crema space-y-2">
+        <p className="text-xs text-piedra">{data.impagos.length} sin pagar · {data.sinCobro.length} sin cobro creado</p>
+        <button
+          onClick={() => { if (confirm(`¿Enviar el aviso de ${mesLabel.toLowerCase()} con el desglose a ${aMandar} inquilinos que no pagaron? (no se repite a quien se le mandó en las últimas 24 hs)`)) masivo.mutate() }}
+          disabled={masivo.isPending || aMandar === 0}
+          className="w-full text-xs px-3 py-1.5 rounded-lg bg-carbon text-white disabled:opacity-40 flex items-center justify-center gap-1.5"
+        >
+          <Send size={12} /> {masivo.isPending ? 'Enviando…' : `Enviar aviso a los que no pagaron (${aMandar})`}
+        </button>
+        {msg && <p className="text-[11px] text-piedra">{msg}</p>}
+      </div>
+      {data.sinCobro.length > 0 && (
+        <div className="divide-y divide-crema">
+          <p className="px-4 pt-3 pb-1 text-[10px] uppercase tracking-wide text-red-600 font-semibold">Falta crear el cobro</p>
+          {data.sinCobro.map(v => (
+            <button key={v.vinculoId} onClick={() => onElegir(v.vinculoId)} className="w-full text-left px-4 py-2.5 hover:bg-crema/60">
+              <p className="text-xs font-semibold text-carbon truncate">{v.direccion}</p>
+              <p className="text-xs text-piedra truncate">{v.inquilino}</p>
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="divide-y divide-crema">
+        <p className="px-4 pt-3 pb-1 text-[10px] uppercase tracking-wide text-amber-700 font-semibold">Cobro creado, sin pagar</p>
+        {data.impagos.length === 0 && <p className="px-4 py-3 text-xs text-piedra">Todos pagaron 🎉</p>}
+        {data.impagos.map(i => (
+          <button key={i.pagoId} onClick={() => i.vinculoId && onElegir(i.vinculoId)} className="w-full text-left px-4 py-2.5 hover:bg-crema/60">
+            <div className="flex justify-between gap-2">
+              <p className="text-xs font-semibold text-carbon truncate">{i.direccion}</p>
+              <span className="text-xs font-semibold text-carbon shrink-0">{formatARS(i.total)}</span>
+            </div>
+            <p className="text-xs text-piedra truncate">{i.inquilino}{i.estado === 'MORA' ? ' · en mora' : ''}</p>
+            <p className={`text-[10px] mt-0.5 ${i.ultimoAviso ? 'text-piedra' : 'text-amber-700'}`}>
+              {i.ultimoAviso ? `Avisado ${fechaHora(i.ultimoAviso.createdAt)} · ${i.ultimoAviso.enviadoPor} · ${ESTADO_AVISO[i.ultimoAviso.estado] ?? i.ultimoAviso.estado}` : 'Sin aviso enviado'}
+            </p>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 // ─── Página principal ─────────────────────────────────────────────────────────
 
 export default function Pagos() {
@@ -1471,18 +1589,7 @@ export default function Pagos() {
   const [vinculoSeleccionado, setVinculoSeleccionado] = useState<Vinculo | null>(null)
   const [filtroActivo, setFiltroActivo] = useState(true)
   const [vistaCobrosMes, setVistaCobrosMes] = useState(false)
-  const { usuario } = useAuthStore()
-  const [avisoRecordatorio, setAvisoRecordatorio] = useState('')
-  const enviarRecordatorio = useMutation({
-    mutationFn: () => api.post('/pagos/recordatorio-mes').then(r => r.data as { aEnviar: number; sinWhatsapp: string[]; alNumeroDePrueba?: string[] }),
-    onSuccess: (r) => setAvisoRecordatorio(
-      `Enviando ${r.aEnviar} recordatorio${r.aEnviar === 1 ? '' : 's'} (tarda unos segundos entre cada uno).` +
-      (r.sinWhatsapp.length ? ` Sin WhatsApp cargado: ${r.sinWhatsapp.join(', ')}.` : '') +
-      (r.alNumeroDePrueba?.length ? ` Modo prueba — sin WhatsApp cargado, van al número de prueba: ${r.alNumeroDePrueba.join(', ')}.` : ''),
-    ),
-    onError: (e: any) => setAvisoRecordatorio(e?.response?.data?.error ?? 'No se pudo enviar el recordatorio'),
-  })
-
+  const [vistaSinPagar, setVistaSinPagar] = useState(false)
   const hoy = new Date()
   const mesCobro = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}`
   const mesLabel = hoy.toLocaleDateString('es-AR', { month: 'long' }).replace(/^\w/, c => c.toUpperCase())
@@ -1537,7 +1644,7 @@ export default function Pagos() {
           </p>
           <div className="flex gap-2 mt-3 flex-wrap">
             <button
-              onClick={() => { setVistaCobrosMes(false); setFiltroActivo(true) }}
+              onClick={() => { setVistaCobrosMes(false); setVistaSinPagar(false); setFiltroActivo(true) }}
               className={`text-xs px-3 py-1 rounded-full transition-colors ${
                 !vistaCobrosMes && filtroActivo ? 'bg-carbon text-white' : 'bg-crema text-piedra hover:bg-arena/30'
               }`}
@@ -1545,7 +1652,7 @@ export default function Pagos() {
               Activos
             </button>
             <button
-              onClick={() => { setVistaCobrosMes(false); setFiltroActivo(false) }}
+              onClick={() => { setVistaCobrosMes(false); setVistaSinPagar(false); setFiltroActivo(false) }}
               className={`text-xs px-3 py-1 rounded-full transition-colors ${
                 !vistaCobrosMes && !filtroActivo ? 'bg-carbon text-white' : 'bg-crema text-piedra hover:bg-arena/30'
               }`}
@@ -1553,7 +1660,7 @@ export default function Pagos() {
               Inactivos
             </button>
             <button
-              onClick={() => setVistaCobrosMes(true)}
+              onClick={() => { setVistaCobrosMes(true); setVistaSinPagar(false) }}
               className={`text-xs px-3 py-1 rounded-full transition-colors ${
                 vistaCobrosMes ? 'bg-green-600 text-white' : 'bg-green-50 text-green-700 hover:bg-green-100'
               }`}
@@ -1561,23 +1668,15 @@ export default function Pagos() {
               Cobros {mesLabel.slice(0, 3)}.
             </button>
           </div>
-          {usuario?.rol === 'ADMIN' && (
-            <div className="mt-3">
-              <button
-                onClick={() => {
-                  if (confirm(`¿Enviar ahora el recordatorio de vencimiento de ${mesLabel} a los inquilinos que todavía no pagaron?`)) {
-                    setAvisoRecordatorio(''); enviarRecordatorio.mutate()
-                  }
-                }}
-                disabled={enviarRecordatorio.isPending}
-                className="w-full text-xs px-3 py-1.5 rounded-lg border border-arena text-carbon hover:bg-crema transition-colors flex items-center justify-center gap-1.5 disabled:opacity-50"
-              >
-                <Send size={13} /> {enviarRecordatorio.isPending ? 'Enviando…' : 'Enviar recordatorio del mes ahora'}
-              </button>
-              {avisoRecordatorio && <p className="text-xs text-piedra mt-2">{avisoRecordatorio}</p>}
-            </div>
-          )}
+          <button
+            onClick={() => { setVistaSinPagar(!vistaSinPagar); setVistaCobrosMes(false) }}
+            className={`mt-3 w-full text-xs px-3 py-1.5 rounded-lg border transition-colors flex items-center justify-center gap-1.5 ${vistaSinPagar ? 'bg-amber-500 text-white border-amber-500' : 'border-amber-300 text-amber-800 bg-amber-50 hover:bg-amber-100'}`}
+          >
+            <AlertCircle size={13} /> Sin pagar en {mesLabel.toLowerCase()}
+          </button>
         </div>
+
+        {vistaSinPagar && <EstadoDelMes mesLabel={mesLabel} onElegir={(vid) => { const v = vinculos.find(x => x.id === vid); if (v) setVinculoSeleccionado(v) }} />}
 
         {/* Lista cobros del mes */}
         {vistaCobrosMes && (
@@ -1613,7 +1712,7 @@ export default function Pagos() {
         )}
 
         {/* Lista contratos */}
-        <div className={`flex-1 overflow-y-auto divide-y divide-crema ${vistaCobrosMes ? 'hidden' : ''}`}>
+        <div className={`flex-1 overflow-y-auto divide-y divide-crema ${vistaCobrosMes || vistaSinPagar ? 'hidden' : ''}`}>
           {isLoading && (
             <p className="p-4 text-sm text-piedra animate-pulse">Cargando contratos...</p>
           )}

@@ -4,6 +4,7 @@ import { responderAgente } from '../services/agente-ia'
 import { sendText, descargarMediaMeta, sendAudioUrl, sendImageUrl, sendVideoUrl, sendDocumentUrl, sendReaction } from '../services/whatsapp-meta'
 import { transcribirAudio } from '../services/transcripcion'
 import { atencionHumanaVencida, devolverAlAgente } from '../services/atencion'
+import { actualizarEstadoAviso } from '../services/avisos-cobro'
 import { guardarBuffer } from '../services/upload'
 import { alertarOperadores, getOperadores, marcarOperadorActivo } from '../services/alertas-operador'
 import { notificarEquipo } from '../services/push'
@@ -42,6 +43,7 @@ router.post('/', async (req, res) => {
         const value = change.value
 
         for (const status of value.statuses || []) {
+          if (status.id) actualizarEstadoAviso(status.id, status.status).catch(() => {})
           if (status.status === 'failed') {
             logger.error({ status }, `❌ Meta WA: mensaje fallido a ${status.recipient_id}`)
             anotarFalloEntrega(status).catch(() => {})

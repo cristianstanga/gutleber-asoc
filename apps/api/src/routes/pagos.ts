@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { categorizarGasto } from '../services/resultado'
+import { enviarAvisoCobro, armarAviso, avisarSinPagar, cobrosSinPagarDelMes, contratosSinCobroDelMes } from '../services/avisos-cobro'
 import { EstadoPago } from '@prisma/client'
 import { AuthRequest, requireAdmin } from '../middleware/auth'
 import {
@@ -197,6 +198,43 @@ router.post('/recordatorio-mes', requireAdmin, async (_req: AuthRequest, res) =>
   }
 })
 
+// ── Aviso de cobro del mes ────────────────────────────────────────────────────
+async function autorDe(req: AuthRequest): Promise<string> {
+  const u = req.userId ? await prisma.usuario.findUnique({ where: { id: req.userId }, select: { nombre: true } }) : null
+  return u?.nombre?.split(' ')[0] ?? 'Equipo'
+}
+
+// Estado del mes: contratos sin cobro creado + cobros impagos (con su último aviso)
+router.get('/estado-mes', async (_req, res) => {
+  const [sinCobro, impagos] = await Promise.all([contratosSinCobroDelMes(), cobrosSinPagarDelMes()])
+  res.json({
+    sinCobro: sinCobro.map((v) => ({ vinculoId: v.id, direccion: v.propiedad.direccion, inquilino: `${v.persona.nombre} ${v.persona.apellido ?? ''}`.trim() })),
+    impagos: impagos.map((p) => ({
+      pagoId: p.id, vinculoId: p.vinculoId, direccion: p.propiedad?.direccion ?? '', estado: p.estado,
+      inquilino: `${p.persona?.nombre ?? ''} ${p.persona?.apellido ?? ''}`.trim(), total: p.totalConExtras ?? p.monto,
+      fechaVencimiento: p.fechaVencimiento, ultimoAviso: p.avisos[0] ?? null,
+    })),
+  })
+})
+
+// Vista previa del desglose (lo que se va a mandar)
+router.get('/:id/aviso/preview', async (req, res) => {
+  try { const a = await armarAviso(req.params.id); res.json({ items: a.items, total: a.total }) }
+  catch (err) { res.status(400).json({ error: err instanceof Error ? err.message : 'Error' }) }
+})
+
+// Enviar (o reenviar) el aviso de un cobro
+router.post('/:id/aviso', async (req: AuthRequest, res) => {
+  try { res.json(await enviarAvisoCobro(req.params.id, await autorDe(req))) }
+  catch (err) { res.status(400).json({ error: err instanceof Error ? err.message : 'No se pudo enviar el aviso' }) }
+})
+
+// Enviar el aviso a todos los que no pagaron este mes (no repite a quien se le mandó en las últimas 24 hs)
+router.post('/avisos/sin-pagar', async (req: AuthRequest, res) => {
+  try { res.json(await avisarSinPagar(await autorDe(req), false, req.body?.repetir !== true)) }
+  catch (err) { res.status(500).json({ error: err instanceof Error ? err.message : 'Error' }) }
+})
+
 router.get('/', async (req, res) => {
   // Lo vencido e impago se ve en mora al instante (sin esperar al repaso de la noche)
   await marcarMora().catch(() => {})
@@ -214,7 +252,7 @@ router.get('/', async (req, res) => {
 
   const pagos = await prisma.pago.findMany({
     where,
-    include: { persona: true, propiedad: { include: { propietario: true } }, vinculo: true },
+    include: { persona: true, propiedad: { include: { propietario: true } }, vinculo: true, avisos: { orderBy: { createdAt: 'desc' } } },
     orderBy: { fechaVencimiento: 'desc' },
   })
   res.json(pagos)
@@ -223,7 +261,7 @@ router.get('/', async (req, res) => {
 router.get('/:id', async (req, res) => {
   const pago = await prisma.pago.findUnique({
     where: { id: req.params.id },
-    include: { persona: true, propiedad: { include: { propietario: true } }, vinculo: true },
+    include: { persona: true, propiedad: { include: { propietario: true } }, vinculo: true, avisos: { orderBy: { createdAt: 'desc' } } },
   })
   if (!pago) return res.status(404).json({ error: 'Pago no encontrado' })
   res.json(pago)

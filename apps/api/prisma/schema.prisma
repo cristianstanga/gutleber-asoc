@@ -273,6 +273,7 @@ model Pago {
   propiedad          Propiedad? @relation(fields: [propiedadId], references: [id])
   persona            Persona?   @relation(fields: [personaId], references: [id])
   vinculo            Vinculo?   @relation(fields: [vinculoId], references: [id])
+  avisos             AvisoCobro[]
   createdAt          DateTime   @default(now())
   updatedAt          DateTime   @updatedAt
 }
@@ -372,6 +373,24 @@ model MensajePuente {
   wamid          String   @unique
   conversacionId String
   createdAt      DateTime @default(now())
+}
+
+/// Constancia de cada aviso de cobro enviado al inquilino (con el desglose tal como se mandó)
+model AvisoCobro {
+  id          String   @id @default(cuid())
+  pagoId      String
+  pago        Pago     @relation(fields: [pagoId], references: [id], onDelete: Cascade)
+  enviadoPor  String               // nombre de quien lo mandó, o "Automático"
+  automatico  Boolean  @default(false)
+  total       Float
+  detalle     Json                 // [{ descripcion, nota?, monto }]
+  wamid       String?              // id del mensaje en WhatsApp (para saber si llegó / se leyó)
+  estado      String   @default("enviado") // enviado | sent | delivered | read | failed
+  pdfUrl      String?
+  createdAt   DateTime @default(now())
+
+  @@index([pagoId])
+  @@index([wamid])
 }
 
 model ConfigSistema {

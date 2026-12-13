@@ -635,3 +635,69 @@ export function generarResumenPropietarioPDF(d: DatosResumenPropietario): Promis
     doc.end()
   })
 }
+
+// ─── Aviso de cobro del mes (lo que tiene que pagar el inquilino, con el desglose) ──────────
+
+export interface DatosAvisoCobro {
+  periodo: string
+  fechaEmision: Date
+  vencimiento: Date
+  inquilino: { nombre: string; apellido: string }
+  propiedad: { direccion: string }
+  /** Renglones: el alquiler (con la nota del ajuste si hubo) y cada ítem extra (positivo o descuento) */
+  items: { descripcion: string; nota?: string; monto: number }[]
+  total: number
+}
+
+export function generarAvisoCobroPDF(d: DatosAvisoCobro): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({ size: 'A4', margin: 0, autoFirstPage: true })
+    const chunks: Buffer[] = []
+    doc.on('data', (c: Buffer) => chunks.push(c))
+    doc.on('end', () => resolve(Buffer.concat(chunks)))
+    doc.on('error', reject)
+
+    const M = 40, PW = doc.page.width, W = PW - 2 * M
+    const fmt = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
+    const fecha = (x: Date) => x.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
+
+    header(doc, 'AVISO DE COBRO', d.periodo, `Emitido: ${fecha(d.fechaEmision)}`, M, 30, PW)
+
+    let y = 125
+    doc.rect(M, y, W, 46).fill(CREMA)
+    doc.fillColor(PIEDRA).font('Helvetica').fontSize(7).text('INQUILINO', M + 12, y + 8)
+    doc.fillColor(CARBON).font('Helvetica-Bold').fontSize(11).text(`${d.inquilino.nombre} ${d.inquilino.apellido}`.trim(), M + 12, y + 20)
+    doc.fillColor(PIEDRA).font('Helvetica').fontSize(7).text('PROPIEDAD', M + W / 2, y + 8)
+    doc.fillColor(CARBON).font('Helvetica-Bold').fontSize(11).text(d.propiedad.direccion, M + W / 2, y + 20, { width: W / 2 - 12 })
+
+    y += 66
+    doc.fillColor(PIEDRA).font('Helvetica-Bold').fontSize(8).text('CONCEPTO', M, y).text('IMPORTE', M + W - 120, y, { width: 120, align: 'right' })
+    y += 14
+    doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.6).stroke(ARENA)
+    y += 8
+    for (const it of d.items) {
+      doc.fillColor(CARBON).font('Helvetica').fontSize(10).text(it.descripcion, M, y, { width: W - 140 })
+      doc.text(it.monto < 0 ? `- ${fmt(Math.abs(it.monto))}` : fmt(it.monto), M + W - 120, y, { width: 120, align: 'right' })
+      y += 15
+      if (it.nota) {
+        doc.fillColor(PIEDRA).fontSize(8).text(it.nota, M, y, { width: W - 140 })
+        y += 13
+      }
+      y += 4
+    }
+    doc.moveTo(M, y).lineTo(M + W, y).lineWidth(0.6).stroke(ARENA)
+    y += 12
+    doc.rect(M, y, W, 40).fill(CARBON)
+    doc.fillColor(WHITE).font('Helvetica-Bold').fontSize(12).text('TOTAL A PAGAR', M + 14, y + 14)
+    doc.fontSize(16).text(fmt(d.total), M + W - 220, y + 11, { width: 206, align: 'right' })
+    y += 56
+    doc.fillColor(CARBON).font('Helvetica-Bold').fontSize(10).text(`Vencimiento: ${fecha(d.vencimiento)}`, M, y)
+    y += 16
+    doc.fillColor(PIEDRA).font('Helvetica').fontSize(8.5).text(
+      'Pasado el vencimiento corre la mora según lo establecido en el contrato. ' +
+      'Si ya realizó el pago, por favor envíenos el comprobante respondiendo nuestro mensaje de WhatsApp.',
+      M, y, { width: W })
+    doc.fillColor(PIEDRA).fontSize(7).text('Gutleber & Co. · Bienes Raíces · gutleberyco.com', M, doc.page.height - 50, { width: W, align: 'center' })
+    doc.end()
+  })
+}
