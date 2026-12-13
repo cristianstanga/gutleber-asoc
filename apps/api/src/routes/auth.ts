@@ -5,24 +5,38 @@ import crypto from 'crypto'
 import { prisma } from '../index'
 import { authMiddleware, AuthRequest } from '../middleware/auth'
 import { sendPasswordResetEmail } from '../services/email'
+import { LimiteIntentos, ipDe } from '../middleware/limite-intentos'
 
 const router = Router()
+
+// Contraseñas fallidas: 8 por cuenta o 30 por IP cada 15 min. Al ingresar bien se limpia la cuenta.
+const fallosPorCuenta = new LimiteIntentos(8, 15 * 60_000)
+const fallosPorIp = new LimiteIntentos(30, 15 * 60_000)
+// "Olvidé mi contraseña": 5 pedidos por IP por hora (manda emails)
+const pedidosReset = new LimiteIntentos(5, 60 * 60_000)
+
+function demasiados(res: import('express').Response, minutos: number) {
+  return res.status(429).json({ error: `Demasiados intentos. Probá de nuevo en ${minutos} ${minutos === 1 ? 'minuto' : 'minutos'}.` })
+}
 
 router.post('/login', async (req, res) => {
   const { email, password } = req.body
   if (!email || !password) {
     return res.status(400).json({ error: 'Email y contraseña requeridos' })
   }
+  const cuenta = String(email).trim().toLowerCase()
+  const ip = ipDe(req)
+  const espera = Math.max(fallosPorCuenta.bloqueado(cuenta), fallosPorIp.bloqueado(ip))
+  if (espera) return demasiados(res, espera)
 
   const usuario = await prisma.usuario.findUnique({ where: { email } })
-  if (!usuario || !usuario.activo) {
+  const ok = !!usuario && usuario.activo && (await bcrypt.compare(password, usuario.password))
+  if (!usuario || !ok) {
+    fallosPorCuenta.sumar(cuenta)
+    fallosPorIp.sumar(ip)
     return res.status(401).json({ error: 'Credenciales inválidas' })
   }
-
-  const ok = await bcrypt.compare(password, usuario.password)
-  if (!ok) {
-    return res.status(401).json({ error: 'Credenciales inválidas' })
-  }
+  fallosPorCuenta.limpiar(cuenta)
 
   const token = jwt.sign(
     { sub: usuario.id, email: usuario.email, rol: usuario.rol, personaId: usuario.personaId },
@@ -57,6 +71,10 @@ router.get('/me', authMiddleware, async (req: AuthRequest, res) => {
 
 // Solicitar reset de contraseña — siempre responde 200 (no revela si el email existe)
 router.post('/forgot-password', async (req, res) => {
+  const ipReset = ipDe(req)
+  const esperaReset = pedidosReset.bloqueado(ipReset)
+  if (esperaReset) return demasiados(res, esperaReset)
+  pedidosReset.sumar(ipReset)
   const { email } = req.body
   if (!email) return res.status(400).json({ error: 'Email requerido' })
 

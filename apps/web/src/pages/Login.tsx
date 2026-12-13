@@ -24,8 +24,9 @@ export default function Login() {
       if (rol === 'PROPIETARIO') navigate('/mis-propiedades')
       else if (rol === 'INQUILINO') navigate('/mi-contrato')
       else navigate('/dashboard')
-    } catch {
-      setError('Credenciales inválidas')
+    } catch (err) {
+      const r = (err as { response?: { status?: number; data?: { error?: string } } }).response
+      setError(r?.status === 429 && r.data?.error ? r.data.error : 'Credenciales inválidas')
     } finally {
       setLoading(false)
     }

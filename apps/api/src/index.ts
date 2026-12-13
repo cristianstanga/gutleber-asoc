@@ -31,6 +31,7 @@ import seedDemoRouter from './routes/seed-demo'
 import seedRealRouter from './routes/seed-real'
 import webhookWhatsappRouter from './routes/webhook-whatsapp'
 import { initCron } from './services/cron'
+import { soloEquipo } from './middleware/roles'
 import { authMiddleware, requireAdmin, requireAdminOrOperador } from './middleware/auth'
 
 export const prisma = new PrismaClient()
@@ -61,24 +62,24 @@ app.use('/api/public', sitioPublicoRouter)
 app.use('/api/webhooks/whatsapp', webhookWhatsappRouter)
 
 // Rutas protegidas
-app.use('/api/dashboard', authMiddleware, dashboardRouter)
+app.use('/api/dashboard', authMiddleware, soloEquipo, dashboardRouter)
 // Catálogo de WhatsApp: tras cualquier cambio en propiedades o contratos se re-sincroniza (agrupado, 30 s)
 app.use(['/api/propiedades', '/api/vinculos'], (req, res, next) => {
   if (req.method !== 'GET') res.on('finish', () => { if (res.statusCode < 300) programarSyncCatalogo() })
   next()
 })
-app.use('/api/propiedades', authMiddleware, propiedadesRouter)
-app.use('/api/personas', authMiddleware, personasRouter)
-app.use('/api/vinculos', authMiddleware, vinculosRouter)
-app.use('/api/pagos', authMiddleware, pagosRouter)
-app.use('/api/inbox', authMiddleware, inboxRouter)
-app.use('/api/whatsapp', authMiddleware, whatsappRouter)
-app.use('/api/indices', authMiddleware, indicesRouter)
-app.use('/api/conversaciones', authMiddleware, conversacionesRouter)
+app.use('/api/propiedades', authMiddleware, soloEquipo, propiedadesRouter)
+app.use('/api/personas', authMiddleware, soloEquipo, personasRouter)
+app.use('/api/vinculos', authMiddleware, soloEquipo, vinculosRouter)
+app.use('/api/pagos', authMiddleware, soloEquipo, pagosRouter)
+app.use('/api/inbox', authMiddleware, soloEquipo, inboxRouter)
+app.use('/api/whatsapp', authMiddleware, soloEquipo, whatsappRouter)
+app.use('/api/indices', authMiddleware, soloEquipo, indicesRouter)
+app.use('/api/conversaciones', authMiddleware, soloEquipo, conversacionesRouter)
 app.use('/api/push', authMiddleware, requireAdminOrOperador, pushRouter)
-app.use('/api/gastos', authMiddleware, gastosRouter)
-app.use('/api/ia', authMiddleware, iaRouter)
-app.use('/api/catalogo', authMiddleware, catalogoRouter)
+app.use('/api/gastos', authMiddleware, soloEquipo, gastosRouter)
+app.use('/api/ia', authMiddleware, soloEquipo, iaRouter)
+app.use('/api/catalogo', authMiddleware, soloEquipo, catalogoRouter)
 app.use('/api/usuarios', authMiddleware, requireAdminOrOperador, usuariosRouter)
 app.use('/api/config', authMiddleware, requireAdminOrOperador, configRouter)
 app.use('/api/blog', authMiddleware, requireAdminOrOperador, blogRouter)
