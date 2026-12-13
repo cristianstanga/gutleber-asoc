@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { UserPlus, Pencil, ShieldCheck, ShieldOff, X, Eye, EyeOff, FlaskConical } from 'lucide-react'
 import { api } from '../lib/api'
+import RespaldoDrive from '../components/RespaldoDrive'
 
 type Rol = 'ADMIN' | 'OPERADOR' | 'PROPIETARIO' | 'INQUILINO'
 
@@ -119,6 +120,8 @@ export default function Usuarios() {
           </button>
         </div>
       </div>
+
+      <RespaldoDrive />
 
       {seedMsg && (
         <div className="mb-4 p-3 rounded-lg bg-crema border border-arena text-sm text-carbon">

@@ -9,6 +9,7 @@
  *   Lunes 09:00  → alertar contratos por vencer (30 y 7 días)
  */
 
+import { respaldarEnDrive } from './respaldo-drive'
 import cron from 'node-cron'
 import { prisma, logger } from '../index'
 import { EstadoPago, TipoPago, Moneda } from '@prisma/client'
@@ -396,11 +397,11 @@ export async function marcarMora() {
 
 // ─── Backup de base de datos ─────────────────────────────────────────────────
 
-async function hacerBackup() {
+export async function hacerBackup(): Promise<string | null> {
   const dbUrl = process.env.DATABASE_URL
   if (!dbUrl) {
     logger.error('❌ Backup: DATABASE_URL no configurada')
-    return
+    return null
   }
 
   const BACKUPS_DIR = path.join(process.cwd(), 'backups')
@@ -433,9 +434,20 @@ async function hacerBackup() {
       }
     }
 
+    // Copia fuera del servidor (Google Drive), si está conectado
+    try {
+      await respaldarEnDrive(archivo)
+    } catch (err) {
+      logger.error({ err }, '❌ Falló la copia del respaldo a Google Drive')
+      await alertarOperadores('falló la copia del respaldo a Google Drive (el respaldo local sí se hizo). Revisar en Usuarios → Respaldo').catch(() => {})
+    }
+    return archivo
+
   } catch (err) {
     logger.error({ err }, '❌ Error en backup de base de datos')
     await alertarOperadores('falló el backup automático de la base de datos, revisar los registros del servidor').catch(() => {})
+
+    return null
   }
 }
 

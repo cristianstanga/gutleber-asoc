@@ -28,6 +28,7 @@ import configRouter from './routes/config'
 import visitasRouter from './routes/visitas'
 import statsRouter from './routes/stats'
 import seedDemoRouter from './routes/seed-demo'
+import respaldoRouter from './routes/respaldo'
 import seedRealRouter from './routes/seed-real'
 import webhookWhatsappRouter from './routes/webhook-whatsapp'
 import { initCron } from './services/cron'
@@ -86,6 +87,7 @@ app.use('/api/config', authMiddleware, requireAdminOrOperador, configRouter)
 app.use('/api/blog', authMiddleware, requireAdminOrOperador, blogRouter)
 app.use('/api/visitas', authMiddleware, requireAdminOrOperador, visitasRouter)
 app.use('/api/stats', authMiddleware, requireAdminOrOperador, statsRouter)
+app.use('/api/respaldo', respaldoRouter) // auth adentro: el callback de Google no trae sesión
 app.use('/api/seed-demo', authMiddleware, requireAdmin, seedDemoRouter)
 // seed-real BORRA toda la data operativa: solo admin y bloqueado en producción salvo ALLOW_SEED_REAL=true
 app.use('/api/seed-real', authMiddleware, requireAdmin, (_req, res, next) => {
