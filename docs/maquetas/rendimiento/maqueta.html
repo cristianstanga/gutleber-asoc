@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Rendimiento de tu inversión — maqueta</title>
+<title>Resultado de tu propiedad — maqueta</title>
 <style>
 @font-face { font-family: P; font-weight: 400; src: url('../../../apps/api/assets/fonts/Poppins-Regular.ttf'); }
 @font-face { font-family: P; font-weight: 500; src: url('../../../apps/api/assets/fonts/Poppins-Medium.ttf'); }
@@ -38,35 +38,33 @@ h2 { font-weight: 500; font-size: 15px; }
 <body>
 <div class="wrap">
   <span class="ejemplo">Maqueta · datos de ejemplo</span>
-  <h1>Rendimiento de tu inversión</h1>
+  <h1>Resultado de tu propiedad</h1>
   <p class="sub">Departamento 2 dormitorios · Moritán 1781, Villa Sarita · últimos 12 meses</p>
 
   <div class="kpis">
-    <div class="card kpi destacado"><div class="t">Rentabilidad neta</div><div class="v">9,4 %</div><div class="n">anual en dólares, sobre el valor</div></div>
-    <div class="card kpi"><div class="t">Rentabilidad bruta</div><div class="v">12,0 %</div><div class="n">alquiler cobrado, antes de costos</div></div>
-    <div class="card kpi"><div class="t">Te quedó limpio</div><div class="v">US$ 5.170</div><div class="n">$ 6.466.000 en el año</div></div>
+    <div class="card kpi destacado"><div class="t">Te quedó en el año</div><div class="v">$ 6.466.000</div><div class="n">US$ 5.170 al dólar de cada mes</div></div>
+    <div class="card kpi"><div class="t">Alquiler cobrado</div><div class="v">$ 8.235.000</div><div class="n">antes de descuentos y gastos</div></div>
+    <div class="card kpi"><div class="t">Promedio por mes</div><div class="v">$ 539.000</div><div class="n">lo que te quedó, por mes</div></div>
     <div class="card kpi"><div class="t">Ocupación</div><div class="v">11 / 12</div><div class="n">1 mes sin alquilar</div></div>
   </div>
 
   <div class="grid2">
     <div class="card">
-      <h2>De cada $100 de alquiler, ¿cuánto te queda?</h2>
-      <p class="chico">Sobre lo que hubiera rendido alquilada los 12 meses ($ 8.980.000)</p>
+      <h2>De cada $100 cobrados, ¿cuánto te queda?</h2>
+      <p class="chico">Sobre el alquiler cobrado en el año ($ 8.235.000)</p>
       <div class="barra">
-        <div style="width:73%;background:var(--negro)">$73 limpios</div>
-        <div style="width:8%;background:#4b5563">8</div>
-        <div style="width:7%;background:#9ca3af">7</div>
+        <div style="width:79%;background:var(--negro)">$79 te quedan</div>
+        <div style="width:8%;background:#6b7280">8</div>
+        <div style="width:5%;background:#a3a3a3">5</div>
         <div style="width:4%;background:#c7c9cc;color:#121212">4</div>
-        <div style="width:4%;background:#d6d3d1;color:#121212">4</div>
-        <div style="width:4%;background:#e7e5e4;color:#121212">4</div>
+        <div style="width:4%;background:#e0dfdc;color:#121212">4</div>
       </div>
       <div class="leyenda">
-        <span><span class="dot" style="background:var(--negro)"></span>Te queda limpio</span><b>$73</b>
-        <span><span class="dot" style="background:#4b5563"></span>Mes sin alquilar (vacancia)</span><span>$8</span>
-        <span><span class="dot" style="background:#9ca3af"></span>Honorarios de administración</span><span>$7</span>
-        <span><span class="dot" style="background:#c7c9cc"></span>Impuestos (inmobiliario, tasas)</span><span>$4</span>
-        <span><span class="dot" style="background:#d6d3d1"></span>Arreglos y mantenimiento</span><span>$4</span>
-        <span><span class="dot" style="background:#e7e5e4"></span>Expensas y servicios a tu cargo</span><span>$4</span>
+        <span><span class="dot" style="background:var(--negro)"></span>Te queda</span><b>$79</b>
+        <span><span class="dot" style="background:#6b7280"></span>Honorarios de administración</span><span>$8</span>
+        <span><span class="dot" style="background:#a3a3a3"></span>Impuestos que pagamos por vos</span><span>$5</span>
+        <span><span class="dot" style="background:#c7c9cc"></span>Arreglos y mantenimiento</span><span>$4</span>
+        <span><span class="dot" style="background:#e0dfdc"></span>Expensas a tu cargo</span><span>$4</span>
       </div>
     </div>
     <div class="card">
@@ -84,18 +82,18 @@ h2 { font-weight: 500; font-size: 15px; }
       <div class="alerta">✅ Con los ajustes, tu alquiler <b>le ganó a la inflación</b>: subió 31 % contra 27 % de precios en el año.</div>
     </div>
     <div class="card">
-      <h2>Costos del año</h2>
-      <p class="chico">Lo que se descontó o pagaste por la propiedad</p>
+      <h2>Gastos del año</h2>
+      <p class="chico">Lo que gestionamos y se descontó de tus liquidaciones</p>
       <div class="lista">
         <div><span>Honorarios de administración (8 %)</span><b>$ 659.000</b></div>
         <div><span>Impuesto inmobiliario y tasas</span><b>$ 390.000</b></div>
         <div><span>Arreglo de calefón (marzo)</span><b>$ 210.000</b></div>
         <div><span>Pintura entre inquilinos (julio)</span><b>$ 120.000</b></div>
         <div><span>Expensas a cargo del propietario</span><b>$ 390.000</b></div>
-        <div style="border:0;padding-top:10px"><span><b>Total pagado</b></span><b>$ 1.769.000</b></div>
+        <div style="border:0;padding-top:10px"><span><b>Total</b></span><b>$ 1.769.000</b></div>
         <div style="border:0;color:#6b7280"><span>Además, en julio estuvo sin alquilar: se dejaron de cobrar</span><span style="white-space:nowrap">$ 745.000</span></div>
       </div>
-      <p class="chico" style="margin-top:10px">Valor de la propiedad según tasación: <b>US$ 55.000</b> · Dólar del día: $ 1.250 (ejemplo)</p>
+      <p class="chico" style="margin-top:10px">Solo incluye lo que pasó por la administración. Si pagaste algo por tu cuenta, no figura acá.</p>
     </div>
   </div>
 </div>
