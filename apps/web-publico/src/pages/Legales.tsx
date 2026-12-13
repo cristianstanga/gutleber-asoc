@@ -59,7 +59,8 @@ export function Privacidad() {
         <p>La Agencia de Acceso a la Información Pública, en su carácter de Órgano de Control de la Ley N° 25.326, tiene la atribución de atender las denuncias y reclamos que interpongan quienes resulten afectados en sus derechos por incumplimiento de las normas vigentes en materia de protección de datos personales.</p>
       </Seccion>
       <Seccion titulo="4. Cookies">
-        <p>Este sitio no usa cookies de publicidad ni de seguimiento. Puede guardar en tu navegador información técnica necesaria para su funcionamiento. Los mapas se cargan desde OpenStreetMap, que puede registrar datos técnicos de la conexión.</p>
+        <p>Si aceptás las cookies de medición en el aviso del sitio, usamos el píxel de Meta (Facebook / Instagram) y su API de conversiones para saber qué propiedades se miran, qué búsquedas se hacen y cuándo alguien nos escribe por WhatsApp, y así mejorar nuestros anuncios. Meta puede asociar esa información a tu cuenta según su propia política de privacidad. Si no aceptás, no se carga ni se envía nada de esto. Podés cambiar tu elección borrando los datos de este sitio en tu navegador.</p>
+        <p>Además, el sitio puede guardar en tu navegador información técnica necesaria para su funcionamiento. Los mapas se cargan desde OpenStreetMap, que puede registrar datos técnicos de la conexión.</p>
       </Seccion>
       <Pie />
     </div>

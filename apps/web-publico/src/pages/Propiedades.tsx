@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { evento } from '../lib/pixel'
 import { useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet'
@@ -19,6 +20,14 @@ export default function Propiedades() {
     precioMin: params.get('precioMin') ? Number(params.get('precioMin')) : undefined,
     precioMax: params.get('precioMax') ? Number(params.get('precioMax')) : undefined,
   }
+
+  // Píxel: búsqueda (solo si usó algún filtro)
+  useEffect(() => {
+    const texto = params.toString()
+    if (!texto) return
+    const t = setTimeout(() => evento('Search', { search_string: texto, content_category: filtros.operacion ?? 'todas' }), 1200)
+    return () => clearTimeout(t)
+  }, [params.toString()])
 
   const { data: propiedades = [], isLoading } = useQuery({
     queryKey: ['propiedades', filtros],

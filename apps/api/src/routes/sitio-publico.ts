@@ -188,6 +188,40 @@ router.get('/catalogo/imagen/:id.jpg', async (req, res) => {
   }
 })
 
+// ── API de conversiones de Meta: el sitio manda acá cada evento (además del píxel del navegador) ──
+// Mismo event_id que el píxel → Meta los une. Solo llega si la persona aceptó las cookies de medición.
+const EVENTOS_PERMITIDOS = new Set(['PageView', 'ViewContent', 'Search', 'Contact', 'Lead', 'Compartir'])
+const CAMPOS_DATOS = ['content_ids', 'content_type', 'content_category', 'value', 'currency', 'search_string']
+router.post('/evento', async (req, res) => {
+  res.status(204).end()
+  const token = process.env.META_PIXEL_TOKEN
+  const pixel = process.env.META_PIXEL_ID || '1632336601543491'
+  const { nombre, eventId, datos, url, fbp, fbc } = req.body ?? {}
+  if (!token || !EVENTOS_PERMITIDOS.has(nombre) || typeof url !== 'string' || !url.startsWith(SITIO)) return
+  const custom = Object.fromEntries(Object.entries(datos ?? {}).filter(([k]) => CAMPOS_DATOS.includes(k)))
+  const ip = String(req.headers['x-forwarded-for'] ?? '').split(',')[0].trim() || req.socket.remoteAddress
+  try {
+    const r = await fetch(`https://graph.facebook.com/v25.0/${pixel}/events?access_token=${encodeURIComponent(token)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        data: [{
+          event_name: nombre,
+          event_time: Math.floor(Date.now() / 1000),
+          event_id: String(eventId ?? ''),
+          event_source_url: url,
+          action_source: 'website',
+          user_data: { client_ip_address: ip, client_user_agent: req.headers['user-agent'], ...(fbp ? { fbp } : {}), ...(fbc ? { fbc } : {}) },
+          ...(Object.keys(custom).length ? { custom_data: custom } : {}),
+        }],
+      }),
+    })
+    if (!r.ok) console.warn('⚠️ API de conversiones:', r.status, (await r.text()).slice(0, 300))
+  } catch (err) {
+    console.warn('⚠️ API de conversiones no disponible', err)
+  }
+})
+
 router.get('/config', async (_req, res) => {
   const items = await prisma.configSistema.findMany({ where: { clave: { in: CLAVES_PUBLICAS } } })
   const mapa: Record<string, string> = {}

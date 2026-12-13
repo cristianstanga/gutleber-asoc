@@ -1,5 +1,9 @@
-import { useState } from 'react'
-import { Link, NavLink, Outlet } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom'
+import AvisoCookies from './AvisoCookies'
+import { evento, escucharClicsWhatsApp } from '../lib/pixel'
+
+let escuchando = false
 import { useQuery } from '@tanstack/react-query'
 import { Menu, X, MessageCircle, Instagram } from 'lucide-react'
 import { getConfig, waLink } from '../lib/api'
@@ -17,6 +21,10 @@ const NAV_PIE = [...NAV, { to: '/preguntas-frecuentes', label: 'Preguntas frecue
 
 export default function Layout() {
   const [menuAbierto, setMenuAbierto] = useState(false)
+  const location = useLocation()
+  // Medición (solo si aceptó cookies): una visita por página y los toques a WhatsApp
+  useEffect(() => { if (!escuchando) { escuchando = true; escucharClicsWhatsApp() } }, [])
+  useEffect(() => { evento('PageView') }, [location.pathname])
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
 
   const whatsapp = config?.contacto_whatsapp || '5493764716705'
@@ -142,6 +150,7 @@ export default function Layout() {
           </p>
         </div>
       </footer>
+      <AvisoCookies />
 
       <a
         href={waHref}

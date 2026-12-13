@@ -7,6 +7,8 @@ import { getPropiedad, getConfig, TIPO_LABEL, precioPropiedad, waLink } from '..
 import Tour360Viewer from '../components/Tour360Viewer'
 import PropiedadCard from '../components/PropiedadCard'
 import { tituloPropiedad, idDesdeSlug } from '../lib/empresa'
+import { evento, setPropiedadActual } from '../lib/pixel'
+import { useEffect } from 'react'
 
 /** 20.66 → "20,66" */
 const fmtM = (n: number) => n.toLocaleString('es-AR', { maximumFractionDigits: 2 })
@@ -25,6 +27,20 @@ export default function PropiedadDetalle() {
     queryFn: () => getPropiedad(id!),
     enabled: !!id,
   })
+
+  // Píxel: vio esta propiedad (el id coincide con el catálogo de Meta/WhatsApp)
+  useEffect(() => {
+    if (!prop) return
+    const venta = prop.enVenta && prop.valorVenta
+    const valor = venta ? prop.valorVenta : prop.alquilerBase
+    const moneda = venta ? 'USD' : 'ARS'
+    setPropiedadActual({ id: prop.id, valor: valor ?? undefined, moneda })
+    evento('ViewContent', {
+      content_ids: [prop.id], content_type: 'product', content_category: prop.enVenta ? 'venta' : 'alquiler',
+      ...(valor ? { value: valor, currency: moneda } : {}),
+    })
+    return () => setPropiedadActual(null)
+  }, [prop?.id])
   const { data: config } = useQuery({ queryKey: ['config'], queryFn: getConfig })
 
   if (isLoading) return <div className="max-w-6xl mx-auto px-4 sm:px-6 py-16 text-petroleo/60">Cargando…</div>
