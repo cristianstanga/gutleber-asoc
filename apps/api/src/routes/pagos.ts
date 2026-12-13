@@ -7,7 +7,7 @@ import {
   generarReciboPDF, generarLiquidacionPDF,
   DatosRecibo, DatosLiquidacion, ConceptoExtra,
 } from '../services/pdf'
-import { recordatorioInquilinoVencimiento } from '../services/cron'
+import { recordatorioInquilinoVencimiento, hoyAR, marcarMora } from '../services/cron'
 import { sendText as sendMetaText, sendTemplate, sendPDF, destinoWA } from '../services/whatsapp-meta'
 
 const router = Router()
@@ -188,6 +188,7 @@ async function buildDatosLiquidacion(pagoId: string): Promise<DatosLiquidacion |
 router.post('/recordatorio-mes', requireAdmin, async (_req: AuthRequest, res) => {
   try {
     const r = await recordatorioInquilinoVencimiento()
+    await marcarMora().catch(() => {})
     if (r.enCurso) return res.status(409).json({ error: 'Ya se están enviando los recordatorios. Esperá unos minutos.' })
     res.json(r)
   } catch (err) {
@@ -197,6 +198,8 @@ router.post('/recordatorio-mes', requireAdmin, async (_req: AuthRequest, res) =>
 })
 
 router.get('/', async (req, res) => {
+  // Lo vencido e impago se ve en mora al instante (sin esperar al repaso de la noche)
+  await marcarMora().catch(() => {})
   const { estado, propiedadId, personaId, periodo, vinculoId, mesCobro } = req.query
   const where: Record<string, unknown> = {}
   if (estado) where.estado = estado
@@ -246,7 +249,8 @@ router.post('/', async (req, res) => {
         totalConExtras: totalConExtras || monto,
         nroRecibo,
         vinculoId, propiedadId, personaId,
-        estado: EstadoPago.PENDIENTE,
+        // Si el vencimiento ya pasó (alquiler), nace en mora: no espera al repaso de la noche
+        estado: tipo === 'ALQUILER' && new Date(fechaVencimiento) < hoyAR() ? EstadoPago.MORA : EstadoPago.PENDIENTE,
       },
       include: { persona: true, propiedad: true, vinculo: true },
     })

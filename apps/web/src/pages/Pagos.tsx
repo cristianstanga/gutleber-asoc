@@ -122,7 +122,7 @@ interface ModalCobroProps {
 }
 
 function calcularMora(pago: Pago): { dias: number; monto: number } | null {
-  if (pago.estado !== 'MORA') return null
+  if (pago.estado === 'PAGADO') return null
   // Mora (según contrato): si pagó hasta el vencimiento, 0; si no, 1% por día contado desde el día 1 del mes (el 11 → 11%, el 14 → 14%).
   // Se cuenta con la fecha de Argentina. Es una sugerencia: al cobrar se puede editar.
   const hoyAR = new Date(new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' }).format(new Date()))

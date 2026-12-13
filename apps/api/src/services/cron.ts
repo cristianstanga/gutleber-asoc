@@ -382,7 +382,7 @@ async function avisarPropietarioMora() {
 
 // ─── Marcar mora (día 11 — venció el 10 y no pagaron) ────────────────────────
 
-async function marcarMora() {
+export async function marcarMora() {
   const hoy = hoyAR()
   const result = await prisma.pago.updateMany({
     where: {
