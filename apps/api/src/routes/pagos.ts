@@ -641,11 +641,22 @@ router.post('/:id/enviar-whatsapp', async (req, res) => {
     const dir = pago.propiedad?.direccion || ''
     const filename = `Recibo_${nombre}_${periodo}.pdf`.replace(/\s+/g, '_')
 
-    await sendTemplate(telInq, 'gutleber_recibo', [nombre, periodo, monto, dir])
+    // Un solo mensaje con el PDF adjunto (plantilla gutleber_recibo_pdf): llega siempre y en orden.
+    // Si esa plantilla todavía no está aprobada, va el saludo y después el PDF (con una pausa para que
+    // lleguen en orden; el PDF suelto solo llega si el inquilino escribió en las últimas 24 hs).
+    const { guardarBuffer } = await import('../services/upload')
+    const urlPdf = guardarBuffer(buffer, 'pdf')
     try {
-      await sendPDF(telInq, buffer, filename)
-    } catch (err) {
-      logger.warn({ err }, '⚠️ No se pudo adjuntar el PDF del recibo (puede ser ventana de 24hs)')
+      await sendTemplate(telInq, 'gutleber_recibo_pdf', [nombre, periodo, monto, dir], { link: urlPdf, filename })
+    } catch (errPdf) {
+      logger.warn({ err: String(errPdf) }, '⚠️ Plantilla con PDF no disponible — envío saludo + PDF por separado')
+      await sendTemplate(telInq, 'gutleber_recibo', [nombre, periodo, monto, dir])
+      await new Promise((r) => setTimeout(r, 4000))
+      try {
+        await sendPDF(telInq, buffer, filename)
+      } catch (err) {
+        logger.warn({ err }, '⚠️ No se pudo adjuntar el PDF del recibo (puede ser ventana de 24hs)')
+      }
     }
 
     await prisma.pago.update({ where: { id: pago.id }, data: { comprobanteEnviado: true } })

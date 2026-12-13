@@ -261,7 +261,9 @@ export function getStatus() {
 export async function sendTemplate(
   to: string,
   name: string,
-  bodyParams: string[]
+  bodyParams: string[],
+  /** Documento adjunto en el encabezado (plantillas con header DOCUMENT, ej. recibo en PDF) */
+  documento?: { link: string; filename: string },
 ): Promise<string | undefined> {
   const phone = toMetaPhone(to)
   logger.info(`📤 Meta WA template "${name}" → ${phone}`)
@@ -273,12 +275,10 @@ export async function sendTemplate(
     template: {
       name,
       language: { code: 'es_AR' },
-      components: bodyParams.length > 0 ? [
-        {
-          type: 'body',
-          parameters: bodyParams.map(text => ({ type: 'text', text })),
-        },
-      ] : [],
+      components: [
+        ...(documento ? [{ type: 'header', parameters: [{ type: 'document', document: { link: documento.link, filename: documento.filename } }] }] : []),
+        ...(bodyParams.length > 0 ? [{ type: 'body', parameters: bodyParams.map(text => ({ type: 'text', text })) }] : []),
+      ],
     },
   })
   logger.info(`✅ Meta WA template "${name}" enviado a ${phone}`)
