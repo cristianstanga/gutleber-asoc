@@ -5,6 +5,7 @@ import { EtapaConversacion } from '@prisma/client'
 import { alertarVisita, alertarRedFlag, alertarOperadores } from './alertas-operador'
 import { crearEventoVisita, cancelarEventoVisita } from './google-calendar'
 import { CLAVES_CONFIG } from '../routes/config'
+import { soloDisponibles } from './disponibilidad-propiedad'
 
 const DEFAULT_REQUISITOS =
   'DNI vigente. Últimos 3 recibos de sueldo (o constancia de ingresos si es monotributista/autónomo). Garantía propietaria (escritura de inmueble libre de deuda en Misiones) o seguro de caución. Referencias personales y laborales.'
@@ -297,13 +298,14 @@ async function ejecutarHerramienta(
     const v = validarDiaVisita(input.dia, input.franja)
     if (typeof v === 'string') return v
     const direccionBuscada = String(input.direccion || '').toLowerCase()
-    const prop = propiedades.find(p => p.direccion.toLowerCase().includes(direccionBuscada))
+    const prop = direccionBuscada ? propiedades.find(p => p.direccion.toLowerCase().includes(direccionBuscada)) : undefined
+    if (!prop) return 'No se registró la visita: esa dirección no está entre las PROPIEDADES DISPONIBLES. Si está en la lista, volvé a intentar con la dirección tal como figura; si no está, decile que hoy no está disponible y ofrecé otra.'
     const nombreLead = String(input.nombre || 'cliente')
     const pedido = `${labelDiaVisita(v.fecha)} ${FRANJAS[v.franja]}`
 
     await prisma.visita.create({
       data: {
-        propiedadId: prop?.id, conversacionId, personaId,
+        propiedadId: prop.id, conversacionId, personaId,
         nombreContacto: nombreLead, numeroContacto: numeroDestino,
         fechaPropuesta: pedido, fechaSolicitada: v.fecha, franja: v.franja,
       },
@@ -312,7 +314,7 @@ async function ejecutarHerramienta(
 
     alertarVisita({
       nombre: nombreLead,
-      direccion: prop?.direccion ?? String(input.direccion || ''),
+      direccion: prop.direccion,
       diaHorario: `${pedido}. Escribile con la propuesta de horario y confirmala en Visitas`,
       conversacionId,
     }).catch(() => {})
@@ -349,7 +351,8 @@ export async function responderAgente(conversacionId: string, numeroDestino: str
     // Revertir para tener orden cronológico al armar el historial
     conv.mensajes.reverse()
 
-    const propiedades = await prisma.propiedad.findMany({
+    // Solo lo que está libre: una propiedad con contrato vigente no se ofrece
+    const propiedades = soloDisponibles(await prisma.propiedad.findMany({
       where: { OR: [{ enAlquiler: true }, { enVenta: true }] },
       select: {
         id: true, tipo: true, direccion: true, barrio: true, superficie: true, loteFrente: true, loteFondo: true,
@@ -358,8 +361,9 @@ export async function responderAgente(conversacionId: string, numeroDestino: str
         indiceActual: true, periodicidadAjuste: true,
         imagenes: { select: { url: true }, orderBy: { orden: 'asc' } },
         videos: { select: { url: true }, orderBy: { orden: 'asc' } },
+        vinculos: { where: { activo: true }, select: { tipo: true } },
       },
-    })
+    }))
 
     const catalogo = buildCatalogo(propiedades)
 
@@ -437,6 +441,7 @@ Si el interesado pide hablar con una persona, con Cintia, con un asesor o con "a
 
 REGLAS:
 - Ya estás hablando con la persona por WhatsApp — NUNCA pidas teléfono ni email, ya los tenés
+- Si preguntan por una propiedad que no está en PROPIEDADES DISPONIBLES (aunque se haya hablado de ella antes en esta charla), decile que hoy no está disponible y ofrecé alternativas de la lista. No des sus datos ni registres visitas a esa propiedad
 - No ofrezcas opciones que no existen en el catálogo (si solo hay alquiler, no preguntes si quiere comprar)
 - No preguntes cosas irrelevantes para la búsqueda de una propiedad
 - No confirmes precios finales ni hagas descuentos
