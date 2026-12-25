@@ -566,57 +566,55 @@ router.post('/:id/liquidacion', async (req, res) => {
     datos.honorariosPct = Number(req.body.honorariosPct)
   }
 
-  // Gastos a incluir: pueden venir como array { descripcion, monto }
-  const gastosExtra: { descripcion: string; monto: number }[] = req.body.gastosExtra || []
+  // Gastos a descontar: los ya cargados que se tildaron (gastosIds) y los escritos en el momento (gastosExtra).
+  // Son listas separadas a propósito: solo los escritos en el momento se crean; los tildados ya existen.
+  const pagoId = req.params.id
+  const gastosNuevos = ((req.body.gastosExtra || []) as { descripcion: string; monto: number }[])
+    .filter((g) => g.descripcion && Number(g.monto) > 0)
+    .map((g) => ({ descripcion: g.descripcion, monto: Number(g.monto) }))
+  const gastosCargados = await prisma.gasto.findMany({
+    where: { id: { in: (req.body.gastosIds || []) as string[] }, OR: [{ estado: 'PENDIENTE' }, { estado: 'APLICADO', pagoId }] },
+  })
+  const idsCargados = gastosCargados.map((g) => g.id)
+  datos.gastos = [...gastosCargados.map((g) => ({ descripcion: g.descripcion, monto: g.monto })), ...gastosNuevos]
 
-  // Si vienen IDs de gastos del sistema, los marcamos como APLICADO
-  const gastosIds: string[] = req.body.gastosIds || []
-  if (gastosIds.length > 0) {
-    const gastosDB = await prisma.gasto.findMany({ where: { id: { in: gastosIds } } })
-    for (const g of gastosDB) {
-      gastosExtra.push({ descripcion: g.descripcion, monto: g.monto })
-    }
-    // Marcar como aplicados
-    await prisma.gasto.updateMany({
-      where: { id: { in: gastosIds } },
-      data: { estado: 'APLICADO', pagoId: req.params.id },
-    })
-  }
-
-  // Los gastos cargados en el momento de liquidar se guardan uno por uno (con categoría),
-  // así el resumen del propietario puede separarlos (antes solo quedaba el total)
-  const gastosNuevos = ((req.body.gastosExtra || []) as { descripcion: string; monto: number }[]).filter((g) => g.descripcion && Number(g.monto) > 0)
-  if (gastosNuevos.length > 0) {
-    const pagoInfo = await prisma.pago.findUnique({ where: { id: req.params.id }, select: { propiedadId: true, vinculoId: true } })
-    await prisma.gasto.createMany({
-      data: gastosNuevos.map((g) => ({
-        descripcion: g.descripcion, monto: Number(g.monto), estado: 'APLICADO' as const, pagoId: req.params.id,
-        propiedadId: pagoInfo?.propiedadId ?? null, vinculoId: pagoInfo?.vinculoId ?? null,
-        categoria: categorizarGasto(g.descripcion),
-      })),
-    })
-  }
-
-  datos.gastos = gastosExtra
-
-  // Calcular y persistir el monto final al propietario
+  // Calcular el monto final al propietario
   const alquilerBase = datos.alquilerBase ?? datos.totalLiquidacion
   const honorariosPct = datos.honorariosPct ?? 8
   const honorariosAplicados = Math.round(alquilerBase * honorariosPct / 100)
-  const totalGastosAplicados = gastosExtra.reduce((s, g) => s + g.monto, 0)
+  const totalGastosAplicados = datos.gastos.reduce((s, g) => s + g.monto, 0)
   const conceptosProp = (datos.conceptosInquilino ?? []).filter(c => !c.esInmobiliaria)
   const extrasParaProp = conceptosProp.reduce((s, c) => s + c.monto, 0)
   // Mora al propietario solo si moraParaInmobiliaria = false
   const moraParaProp = (!datos.moraParaInmobiliaria && datos.moraMontoFinal) ? datos.moraMontoFinal : 0
   const montoPropietario = (alquilerBase - honorariosAplicados) + extrasParaProp + moraParaProp - totalGastosAplicados
 
-  await prisma.pago.update({
-    where: { id: req.params.id },
-    data: { montoPropietario, honorariosAplicados, gastosAplicados: totalGastosAplicados, pagadoAlPropietario: true, fechaPagoPropietario: new Date() },
-  })
-
   try {
+    // Primero el PDF: si falla no se guarda nada y se puede reintentar sin duplicar gastos
     const buffer = await generarLiquidacionPDF(datos)
+
+    const pagoInfo = await prisma.pago.findUnique({ where: { id: pagoId }, select: { propiedadId: true, vinculoId: true } })
+    await prisma.$transaction([
+      // Al re-liquidar, lo que estaba descontado y ahora se destildó vuelve a quedar pendiente
+      prisma.gasto.updateMany({
+        where: { pagoId, estado: 'APLICADO', id: { notIn: idsCargados } },
+        data: { estado: 'PENDIENTE', pagoId: null },
+      }),
+      prisma.gasto.updateMany({ where: { id: { in: idsCargados } }, data: { estado: 'APLICADO', pagoId } }),
+      // Los escritos en el momento se guardan uno por uno (con categoría) para el resumen del propietario
+      prisma.gasto.createMany({
+        data: gastosNuevos.map((g) => ({
+          ...g, estado: 'APLICADO' as const, pagoId,
+          propiedadId: pagoInfo?.propiedadId ?? null, vinculoId: pagoInfo?.vinculoId ?? null,
+          categoria: categorizarGasto(g.descripcion),
+        })),
+      }),
+      prisma.pago.update({
+        where: { id: pagoId },
+        data: { montoPropietario, honorariosAplicados, gastosAplicados: totalGastosAplicados, pagadoAlPropietario: true, fechaPagoPropietario: new Date() },
+      }),
+    ])
+
     const nombreProp = `${datos.propietario.nombre}_${datos.propietario.apellido}`.replace(/\s+/g, '_')
     const filename = `Liquidacion_${nombreProp}_${datos.mes.replace(/\s+/g, '_')}.pdf`
     res.set('Content-Type', 'application/pdf')

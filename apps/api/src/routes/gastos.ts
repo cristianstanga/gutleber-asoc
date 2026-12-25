@@ -5,12 +5,13 @@ import { categorizarGasto, CATEGORIAS_GASTO } from '../services/resultado'
 
 const router = Router()
 
-// Listar gastos (filtros: propiedadId, vinculoId, estado)
+// Listar gastos (filtros: propiedadId, vinculoId, pagoId, estado)
 router.get('/', async (req, res) => {
-  const { propiedadId, vinculoId, estado } = req.query
+  const { propiedadId, vinculoId, pagoId, estado } = req.query
   const where: Record<string, unknown> = {}
   if (propiedadId) where.propiedadId = propiedadId
   if (vinculoId) where.vinculoId = vinculoId
+  if (pagoId) where.pagoId = pagoId
   if (estado) where.estado = estado
 
   const gastos = await prisma.gasto.findMany({

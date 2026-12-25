@@ -621,8 +621,20 @@ function ModalLiquidacion({ pago, vinculo, onClose, onSuccess }: ModalLiquidacio
     }).then(r => r.data),
   })
 
+  // Re-liquidar: los gastos ya descontados en este pago aparecen tildados (si no, se perdían o se cargaban dos veces)
+  const { data: gastosAplicados, isSuccess: gastosListos } = useQuery<Gasto[]>({
+    queryKey: ['gastos-aplicados', pago.id],
+    queryFn: () => api.get('/gastos', { params: { pagoId: pago.id, estado: 'APLICADO' } }).then(r => r.data),
+    gcTime: 0,
+    refetchOnWindowFocus: false,
+  })
+  useEffect(() => {
+    if (gastosAplicados?.length) setGastosSeleccionados(prev => [...new Set([...prev, ...gastosAplicados.map(g => g.id)])])
+  }, [gastosAplicados])
+  const gastosDisponibles = [...(gastosAplicados ?? []), ...gastosPendientes.filter(g => !gastosAplicados?.some(a => a.id === g.id))]
+
   // Totales en tiempo real
-  const montoGastosSeleccionados = gastosPendientes
+  const montoGastosSeleccionados = gastosDisponibles
     .filter(g => gastosSeleccionados.includes(g.id))
     .reduce((s, g) => s + g.monto, 0)
   const montoGastosExtra = gastosExtra.reduce((s, g) => s + (Number(g.monto) || 0), 0)
@@ -728,15 +740,15 @@ function ModalLiquidacion({ pago, vinculo, onClose, onSuccess }: ModalLiquidacio
           </div>
 
           {/* Gastos pendientes del sistema */}
-          {gastosPendientes.length > 0 && (
+          {gastosDisponibles.length > 0 && (
             <div>
               <div className="flex items-center gap-2 mb-2">
                 <Wrench size={13} className="text-piedra" />
-                <p className="text-sm font-semibold text-carbon">Gastos pendientes</p>
+                <p className="text-sm font-semibold text-carbon">Gastos cargados</p>
                 <span className="text-xs text-piedra">(tildar para descontar)</span>
               </div>
               <div className="border border-arena rounded-xl overflow-hidden">
-                {gastosPendientes.map(g => (
+                {gastosDisponibles.map(g => (
                   <label
                     key={g.id}
                     className="flex items-center gap-3 px-4 py-2.5 hover:bg-crema/60 cursor-pointer border-b border-crema last:border-0"
@@ -866,7 +878,7 @@ function ModalLiquidacion({ pago, vinculo, onClose, onSuccess }: ModalLiquidacio
           <button onClick={onClose} className="btn-secondary">Cancelar</button>
           <button
             onClick={generarPDF}
-            disabled={generando}
+            disabled={generando || !gastosListos}
             className="btn-primary flex items-center gap-2"
           >
             <Receipt size={14} />
@@ -1483,6 +1495,7 @@ function PanelPagos({ vinculo, onBack }: PanelPagosProps) {
           onClose={() => setPagoLiquidar(null)}
           onSuccess={() => {
             qc.invalidateQueries({ queryKey: ['pagos', vinculo.id] })
+            qc.invalidateQueries({ queryKey: ['gastos-pendientes', vinculo.id] })
             setPagoLiquidar(null)
           }}
         />
