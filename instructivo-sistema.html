@@ -937,7 +937,8 @@
       <table class="op-table">
         <tr><th>Contenedor</th><th>Descripción</th><th>Puerto</th></tr>
         <tr><td><code>gutleber-api</code></td><td>API REST (Node.js + Express)</td><td>3001 (interno)</td></tr>
-        <tr><td><code>gutleber-web</code></td><td>Frontend React (archivos estáticos en Nginx)</td><td>8082 → 80</td></tr>
+        <tr><td><code>gutleber-web</code></td><td>Frontend React (archivos estáticos en Nginx)</td><td>80 (interno, entra por el dominio)</td></tr>
+        <tr><td><code>gutleber-web-publico</code></td><td>Sitio público (archivos estáticos en Nginx)</td><td>80 (interno, entra por el dominio)</td></tr>
         <tr><td><code>gutleber-postgres</code></td><td>Base de datos PostgreSQL 16</td><td>5432 (interno)</td></tr>
       </table>
     </div>

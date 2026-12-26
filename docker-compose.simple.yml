@@ -1,7 +1,10 @@
 version: '3.8'
 
-# Deploy simple — acceso por IP:puerto, sin dominio ni SSL
-# Acceso: http://82.29.60.243:8082
+# Deploy en Dokploy. Los dos frontends NO publican puertos en el VPS: entran solo por los dominios
+# que Dokploy (Traefik) tiene configurados para cada servicio, con HTTPS:
+#   gutleber-web          → app.gutleberyco.com (puerto del contenedor: 80)
+#   gutleber-web-publico  → gutleberyco.com, www.gutleberyco.com, gutleberandco.com (puerto: 80)
+# Antes publicaban 8082 y 8083, que dejaban el panel y el sitio abiertos por IP, sin HTTPS.
 
 networks:
   gutleber-internal:
@@ -84,8 +87,8 @@ services:
       dockerfile: apps/web/Dockerfile
     networks:
       - gutleber-internal
-    ports:
-      - "8082:80"        # Acceso: http://IP:8082
+    expose:
+      - "80"             # solo para Traefik/Dokploy; sin puerto en el VPS
     depends_on:
       - gutleber-api
     restart: unless-stopped
@@ -96,8 +99,8 @@ services:
       dockerfile: apps/web-publico/Dockerfile
     networks:
       - gutleber-internal
-    ports:
-      - "8083:80"        # Acceso: http://IP:8083 — en Dokploy, mapear gutleberyco.com (+ www, gutleberandco.com) a este servicio
+    expose:
+      - "80"             # solo para Traefik/Dokploy; en Dokploy, mapear gutleberyco.com (+ www, gutleberandco.com) a este servicio
     depends_on:
       - gutleber-api
     restart: unless-stopped
