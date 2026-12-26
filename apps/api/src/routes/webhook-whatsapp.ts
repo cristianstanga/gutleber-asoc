@@ -1,5 +1,6 @@
 import { Router, type Request } from 'express'
-import { moraDePago, diasDeMora, montoMora } from '../services/mora'
+import { moraDePago, vencimientoEfectivo } from '../services/mora'
+import { textoDeuda } from '../services/cuenta-inquilino'
 import crypto from 'crypto'
 import { prisma, logger } from '../index'
 import { responderAgente } from '../services/agente-ia'
@@ -530,50 +531,37 @@ async function manejarInquilino(from: string, texto: string, persona: Persona, c
   }
 
   if (quiereEstado) {
-    const pago = await prisma.pago.findFirst({
-      where: { personaId: persona.id, tipo: 'ALQUILER' },
+    // Todos los cobros impagos (no solo el último); si no debe nada, el último pagado
+    const impagos = await prisma.pago.findMany({
+      where: { personaId: persona.id, tipo: 'ALQUILER', estado: { in: ['PENDIENTE', 'MORA'] } },
+      orderBy: { fechaVencimiento: 'asc' },
+      include: { propiedad: true },
+    })
+    const ultimoPagado = impagos.length ? null : await prisma.pago.findFirst({
+      where: { personaId: persona.id, tipo: 'ALQUILER', estado: 'PAGADO' },
       orderBy: { fechaVencimiento: 'desc' },
       include: { propiedad: true },
     })
 
-    if (!pago) {
+    if (!impagos.length && !ultimoPagado) {
       const respuesta = `Hola ${persona.nombre}! No encontré pagos registrados.\n\nContactá a Cintia al *${CINTIA_TEL}*`
       await sendText(from, respuesta)
       await saveOutgoing(convId, from, respuesta)
       return
     }
 
-    const fmt = (n: number) => `$${Math.round(n).toLocaleString('es-AR')}`
     let respuesta = `Hola ${persona.nombre}! Tu situación al día de hoy:\n\n`
-    respuesta += `📍 ${pago.propiedad?.direccion ?? ''}\n`
-    respuesta += `📅 Período: ${pago.periodo ?? 'N/D'}\n\n`
-
-    if (pago.estado === 'PAGADO') {
+    if (ultimoPagado) {
+      respuesta += `📍 ${ultimoPagado.propiedad?.direccion ?? ''}\n`
+      respuesta += `📅 Período: ${ultimoPagado.periodo ?? 'N/D'}\n\n`
       respuesta += `✅ *Al día* — alquiler abonado\n`
-      respuesta += `Monto: ${fmt(pago.totalConExtras ?? pago.monto)}`
-    } else if (pago.estado === 'MORA') {
-      const dias = diasDeMora(pago.fechaVencimiento) // regla única: services/mora.ts
-      const moraBase = montoMora(pago.monto, dias)
-      const moraNegociada = pago.moraMontoFinal
-      respuesta += `⚠️ *En mora*\n`
-      respuesta += `Alquiler del mes: ${fmt(pago.monto)}\n`
-      if (moraNegociada != null) {
-        respuesta += `Mora acordada: ${fmt(moraNegociada)}\n`
-        respuesta += `*Total a regularizar: ${fmt(pago.monto + moraNegociada)}*`
-      } else {
-        respuesta += `Mora estimada (${dias} días desde el 1 del mes × 1%): ${fmt(moraBase)}\n`
-        respuesta += `*Total estimado: ${fmt(pago.monto + moraBase)}*\n`
-        respuesta += `_El monto final se acuerda con la inmobiliaria._`
-      }
+      respuesta += `Monto: $${Math.round(ultimoPagado.totalConExtras ?? ultimoPagado.monto).toLocaleString('es-AR')}`
     } else {
-      const venc = new Date(pago.fechaVencimiento)
-      const hoy = new Date()
-      const diasRestantes = Math.ceil((venc.getTime() - hoy.getTime()) / 86400000)
-      respuesta += `🕐 *Pendiente de pago*\n`
-      respuesta += `Monto: ${fmt(pago.monto)}\n`
-      respuesta += `Vencimiento: ${venc.toLocaleDateString('es-AR')}`
-      if (diasRestantes > 0) respuesta += ` (en ${diasRestantes} días)`
-      else if (diasRestantes === 0) respuesta += ` (hoy!)`
+      respuesta += textoDeuda(impagos.map((p) => ({
+        periodo: p.periodo, direccion: p.propiedad?.direccion, alquiler: p.monto,
+        items: p.conceptosExtra as { descripcion?: string; monto: number }[] | null,
+        mora: moraDePago(p), vence: vencimientoEfectivo(p.fechaVencimiento),
+      })))
     }
 
     respuesta += `\n\nPara pagar o consultas escribile a Cintia al *${CINTIA_TEL}*`

@@ -11,6 +11,7 @@ import {
 } from '../services/pdf'
 import { hoyAR, marcarMora } from '../services/cron'
 import { siguienteNroRecibo } from '../services/numeracion-recibos'
+import { calcularMontoPropietario, ajustesPropietario, type ItemCobro } from '../services/monto-propietario'
 import { sendText as sendMetaText, sendTemplate, sendPDF, destinoWA } from '../services/whatsapp-meta'
 
 const router = Router()
@@ -364,21 +365,14 @@ router.patch('/:id/marcar-pagado', async (req, res) => {
 
 // Marcar pagado al propietario (liquidación enviada)
 router.patch('/:id/pagar-propietario', async (req, res) => {
-  // Leer el pago primero para calcular montoPropietario correcto
-  const pagoActual = await prisma.pago.findUnique({
-    where: { id: req.params.id },
-    include: { vinculo: { select: { honorariosPct: true } } },
-  })
-  const honorariosPct = pagoActual?.vinculo?.honorariosPct ?? 8
-  const honorarios = pagoActual?.honorariosAplicados ?? Math.round((pagoActual?.monto ?? 0) * honorariosPct / 100)
-  type ConceptoExtra = { descripcion: string; monto: number; esInmobiliaria?: boolean }
-  const conceptos = (pagoActual?.conceptosExtra as ConceptoExtra[] | null) ?? []
-  const extrasParaProp = conceptos.filter(c => !c.esInmobiliaria).reduce((s, c) => s + (Number(c.monto) || 0), 0)
-  const montoPropietario = ((pagoActual?.monto ?? 0) - honorarios) + extrasParaProp
+  // Se registra el monto de la liquidación, el mismo que muestra la pantalla al confirmar: no se recalcula acá
+  const pagoActual = await prisma.pago.findUnique({ where: { id: req.params.id }, select: { montoPropietario: true } })
+  if (!pagoActual) return res.status(404).json({ error: 'Pago no encontrado' })
+  if (pagoActual.montoPropietario == null) return res.status(400).json({ error: 'Primero generá la liquidación' })
 
   const pago = await prisma.pago.update({
     where: { id: req.params.id },
-    data: { pagadoAlPropietario: true, fechaPagoPropietario: new Date(), montoPropietario },
+    data: { pagadoAlPropietario: true, fechaPagoPropietario: new Date() },
     include: {
       propiedad: true,
       vinculo: { select: { honorariosPct: true } },
@@ -403,21 +397,22 @@ router.patch('/:id/pagar-propietario', async (req, res) => {
       logger.warn({ personaId: propietarioPersona.id }, '⚠️ WA transferencia: propietario sin WhatsApp cargado')
     } else {
       const tel = destinoWA(propietarioPersona.whatsapp)!
-      const honorariosPct = pago.vinculo?.honorariosPct ?? 8
-      const honorarios = pago.honorariosAplicados ?? Math.round(pago.monto * honorariosPct / 100)
-      const totalTransferir = pago.montoPropietario ?? (() => {
-        const conceptos = (pago.conceptosExtra as ConceptoExtra[] | null) ?? []
-        const extrasParaProp = conceptos.filter(c => !c.esInmobiliaria).reduce((s, c) => s + c.monto, 0)
-        return (pago.monto - honorarios) + extrasParaProp
-      })()
+      const honorarios = pago.honorariosAplicados ?? Math.round(pago.monto * (pago.vinculo?.honorariosPct ?? 8) / 100)
+      // El % realmente aplicado (en la liquidación se puede cambiar el del contrato)
+      const honorariosPct = pago.monto ? Math.round(honorarios / pago.monto * 10000) / 100 : pago.vinculo?.honorariosPct ?? 8
+      const cuenta = {
+        alquiler: pago.monto, honorarios, items: pago.conceptosExtra as unknown as ItemCobro[] | null,
+        mora: pago.moraMontoFinal, moraParaInmobiliaria: pago.moraParaInmobiliaria, gastos: pago.gastosAplicados,
+      }
+      const totalTransferir = pago.montoPropietario ?? calcularMontoPropietario(cuenta)
       const fmt = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
       const fecha = new Date().toLocaleDateString('es-AR', { day: '2-digit', month: 'long', year: 'numeric' })
       const nombre = propietarioPersona.nombre
       const dir = pago.propiedad?.direccion ?? ''
-      // Cargos/descuentos del propietario: se muestran junto al alquiler para que la cuenta cierre a la vista
-      const ajustesProp = ((pago.conceptosExtra as ConceptoExtra[] | null) ?? []).filter((c) => !c.esInmobiliaria && Number(c.monto))
-      const alquilerTexto = fmt(pago.monto) + (ajustesProp.length
-        ? ` (${ajustesProp.map((c) => `${c.descripcion?.trim() || (Number(c.monto) < 0 ? 'Descuento' : 'Cargo')} ${Number(c.monto) < 0 ? '−' : '+'}${fmt(Math.abs(Number(c.monto)))}`).join(' · ')})`
+      // Cargos, descuentos, mora y gastos: se muestran junto al alquiler para que la cuenta cierre a la vista
+      const ajustes = ajustesPropietario(cuenta)
+      const alquilerTexto = fmt(pago.monto) + (ajustes.length
+        ? ` (${ajustes.map((a) => `${a.descripcion} ${a.monto < 0 ? '−' : '+'}${fmt(Math.abs(a.monto))}`).join(' · ')})`
         : '')
       logger.info({ tel, nombre }, '📤 Enviando WA transferencia al propietario')
       sendTemplate(tel, 'gutleber_transferencia', [nombre, dir, fecha, alquilerTexto, String(honorariosPct), fmt(honorarios), fmt(totalTransferir)])
@@ -578,11 +573,10 @@ router.post('/:id/liquidacion', async (req, res) => {
   const honorariosPct = datos.honorariosPct ?? 8
   const honorariosAplicados = Math.round(alquilerBase * honorariosPct / 100)
   const totalGastosAplicados = datos.gastos.reduce((s, g) => s + g.monto, 0)
-  const conceptosProp = (datos.conceptosInquilino ?? []).filter(c => !c.esInmobiliaria)
-  const extrasParaProp = conceptosProp.reduce((s, c) => s + c.monto, 0)
-  // Mora al propietario solo si moraParaInmobiliaria = false
-  const moraParaProp = (!datos.moraParaInmobiliaria && datos.moraMontoFinal) ? datos.moraMontoFinal : 0
-  const montoPropietario = (alquilerBase - honorariosAplicados) + extrasParaProp + moraParaProp - totalGastosAplicados
+  const montoPropietario = calcularMontoPropietario({
+    alquiler: alquilerBase, honorarios: honorariosAplicados, items: datos.conceptosInquilino,
+    mora: datos.moraMontoFinal, moraParaInmobiliaria: datos.moraParaInmobiliaria, gastos: totalGastosAplicados,
+  })
 
   try {
     // Primero el PDF: si falla no se guarda nada y se puede reintentar sin duplicar gastos
