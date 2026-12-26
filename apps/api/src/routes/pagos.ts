@@ -10,15 +10,12 @@ import {
   DatosRecibo, DatosLiquidacion, ConceptoExtra,
 } from '../services/pdf'
 import { hoyAR, marcarMora } from '../services/cron'
+import { siguienteNroRecibo } from '../services/numeracion-recibos'
 import { sendText as sendMetaText, sendTemplate, sendPDF, destinoWA } from '../services/whatsapp-meta'
 
 const router = Router()
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-
-async function contarRecibos() {
-  return prisma.pago.count({ where: { nroRecibo: { not: null } } })
-}
 
 async function buildDatosRecibo(pagoId: string): Promise<DatosRecibo | null> {
   const pago = await prisma.pago.findUnique({
@@ -265,9 +262,8 @@ router.post('/', async (req, res) => {
       periodo, fechaVencimiento, formaPago, conceptosExtra, totalConExtras,
     } = req.body
 
-    // Asignar número de recibo secuencial
-    const totalRecibos = await contarRecibos()
-    const nroRecibo = totalRecibos + 1001 // offset para arrancar desde 1001
+    // Número de recibo: contador que solo avanza (ver services/numeracion-recibos.ts)
+    const nroRecibo = await siguienteNroRecibo(prisma)
 
     const pago = await prisma.pago.create({
       data: {
@@ -306,10 +302,9 @@ router.patch('/:id/marcar-pagado', async (req, res) => {
   const currentPago = await prisma.pago.findUnique({ where: { id: req.params.id }, select: { anticipadoAlPropietario: true, nroRecibo: true } })
   if (currentPago?.anticipadoAlPropietario) data.moraParaInmobiliaria = true
 
-  // Asignar nroRecibo si no tiene
+  // Asignar nroRecibo si no tiene (contador que solo avanza: un número revertido no se reusa)
   if (currentPago && !currentPago.nroRecibo) {
-    const total = await contarRecibos()
-    data.nroRecibo = total + 1001
+    data.nroRecibo = await siguienteNroRecibo(prisma)
   }
 
   const pago = await prisma.pago.update({

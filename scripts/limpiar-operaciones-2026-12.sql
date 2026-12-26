@@ -16,6 +16,8 @@ SELECT 'ANTES' AS momento,
 DELETE FROM "Gasto";
 DELETE FROM "Pago";
 DELETE FROM "PropuestaAjuste";
+-- Contador de recibos (services/numeracion-recibos.ts): sin esto seguiría desde el último número emitido
+DELETE FROM "ConfigSistema" WHERE "clave" = 'NRO_RECIBO_ULTIMO';
 
 SELECT 'DESPUES' AS momento,
   (SELECT count(*) FROM "Pago")            AS pagos,
