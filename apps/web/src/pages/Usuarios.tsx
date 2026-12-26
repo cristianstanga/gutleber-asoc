@@ -107,14 +107,17 @@ export default function Usuarios() {
           <p className="text-piedra text-sm mt-0.5">Accesos al sistema · {usuarios.length} usuarios</p>
         </div>
         <div className="flex gap-2">
-          <button
-            onClick={() => seedDemo.mutate()}
-            disabled={seedDemo.isPending}
-            className="flex items-center gap-2 px-3 py-2 rounded text-xs font-semibold bg-crema text-piedra hover:bg-arena/30 transition-colors border border-arena/40"
-          >
-            <FlaskConical size={14} />
-            {seedDemo.isPending ? 'Creando...' : 'Datos demo'}
-          </button>
+          {/* Carga propiedades falsas: solo en desarrollo (la API también lo bloquea en producción) */}
+          {import.meta.env.DEV && (
+            <button
+              onClick={() => seedDemo.mutate()}
+              disabled={seedDemo.isPending}
+              className="flex items-center gap-2 px-3 py-2 rounded text-xs font-semibold bg-crema text-piedra hover:bg-arena/30 transition-colors border border-arena/40"
+            >
+              <FlaskConical size={14} />
+              {seedDemo.isPending ? 'Creando...' : 'Datos demo'}
+            </button>
+          )}
           <button onClick={() => abrir('create')} className="btn-primary flex items-center gap-2">
             <UserPlus size={16} /> Nuevo usuario
           </button>

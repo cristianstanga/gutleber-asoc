@@ -2,6 +2,7 @@ import { Router } from 'express'
 import bcrypt from 'bcryptjs'
 import { prisma } from '../index'
 import { AuthRequest } from '../middleware/auth'
+import { motivoNoPuedeCrear, motivoNoPuedeEditar } from '../services/permisos-usuarios'
 
 const router = Router()
 
@@ -16,11 +17,13 @@ router.get('/', async (_req, res) => {
   res.json(usuarios)
 })
 
-router.post('/', async (req, res) => {
+router.post('/', async (req: AuthRequest, res) => {
   const { nombre, email, password, rol, personaId } = req.body
   if (!nombre || !email || !password) {
     return res.status(400).json({ error: 'nombre, email y password son requeridos' })
   }
+  const motivo = motivoNoPuedeCrear(req.userRol, rol ?? 'OPERADOR')
+  if (motivo) return res.status(403).json({ error: motivo })
   const existe = await prisma.usuario.findUnique({ where: { email } })
   if (existe) return res.status(409).json({ error: 'Ya existe un usuario con ese email' })
 
@@ -36,10 +39,10 @@ router.post('/', async (req, res) => {
 router.patch('/:id', async (req: AuthRequest, res) => {
   const { nombre, email, password, rol, activo, personaId } = req.body
 
-  // Operador no puede cambiar su propio rol ni el de admins
-  if (req.userRol === 'OPERADOR' && (rol || activo !== undefined)) {
-    return res.status(403).json({ error: 'Sin permiso para modificar rol o estado' })
-  }
+  const cuenta = await prisma.usuario.findUnique({ where: { id: req.params.id } })
+  if (!cuenta) return res.status(404).json({ error: 'Usuario no encontrado' })
+  const motivo = motivoNoPuedeEditar({ id: req.userId, rol: req.userRol }, cuenta, { email, rol, activo, personaId })
+  if (motivo) return res.status(403).json({ error: motivo })
 
   const data: Record<string, unknown> = {}
   if (nombre !== undefined) data.nombre = nombre
