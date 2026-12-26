@@ -4,6 +4,7 @@
 
 const { PrismaClient } = require('@prisma/client')
 const bcrypt = require('bcryptjs')
+const crypto = require('crypto')
 
 const prisma = new PrismaClient()
 
@@ -117,7 +118,8 @@ async function main() {
   console.log(`✅ ${pagosData.length} pagos creados`)
 
   // ── Usuarios para propietarios e inquilinos ─────────────────────────────────
-  const pass = await bcrypt.hash('Gutleber2026!', 12)
+  const clave = process.env.SEED_PASSWORD || crypto.randomBytes(9).toString('base64url')
+  const pass = await bcrypt.hash(clave, 12)
   await Promise.all([
     ...propietarios.map((p, i) => prisma.usuario.create({ data: { nombre: `${p.nombre} ${p.apellido}`, email: p.email, password: pass, rol: 'PROPIETARIO', personaId: p.id } })),
     prisma.usuario.create({ data: { nombre: 'Pablo Sosa',      email: 'pablo.sosa@email.com',      password: pass, rol: 'INQUILINO', personaId: inquilinos[0].id } }),
@@ -126,7 +128,7 @@ async function main() {
   ])
   console.log('✅ 6 usuarios propietario + 3 usuarios inquilino creados')
   console.log('')
-  console.log('📋 Credenciales de prueba (todos con contraseña: Gutleber2026!)')
+  console.log(`📋 Credenciales de prueba (todos con contraseña: ${clave})`)
   console.log('   Propietario: juan.garcia@email.com')
   console.log('   Propietario: maria.lopez@email.com  (2 propiedades)')
   console.log('   Inquilino:   pablo.sosa@email.com')

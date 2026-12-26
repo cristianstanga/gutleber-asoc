@@ -1,5 +1,6 @@
 import { PrismaClient, TipoPropiedad, TipoPersona, TipoVinculo, Indice, TipoPago, EstadoPago, Moneda, Canal, TipoMensaje } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 
 const prisma = new PrismaClient()
 
@@ -7,8 +8,9 @@ async function main() {
   console.log('🌱 Iniciando seed...')
 
   // ── Usuarios ───────────────────────────────────────────────────────────────
-  const hash1 = await bcrypt.hash('gutleber2026', 10)
-  const hash2 = await bcrypt.hash('gutleber2026', 10)
+  const clave = process.env.SEED_PASSWORD || crypto.randomBytes(9).toString('base64url')
+  const hash1 = await bcrypt.hash(clave, 10)
+  const hash2 = await bcrypt.hash(clave, 10)
 
   await prisma.usuario.upsert({
     where: { email: 'cintia@gutleber.com.ar' },
@@ -233,7 +235,7 @@ async function main() {
   }
 
   console.log('\n🎉 Seed completado.')
-  console.log('   → Login: cintia@gutleber.com.ar / gutleber2026')
+  console.log(`   → Login (si el usuario no existía): cintia@gutleber.com.ar / ${clave}`)
 }
 
 main()

@@ -660,8 +660,8 @@ router.post('/:id/enviar-whatsapp', async (req, res) => {
     // Un solo mensaje con el PDF adjunto (plantilla gutleber_recibo_pdf): llega siempre y en orden.
     // Si esa plantilla todavía no está aprobada, va el saludo y después el PDF (con una pausa para que
     // lleguen en orden; el PDF suelto solo llega si el inquilino escribió en las últimas 24 hs).
-    const { guardarBuffer } = await import('../services/upload')
-    const urlPdf = guardarBuffer(buffer, 'pdf')
+    const { guardarPrivado } = await import('../services/upload')
+    const urlPdf = guardarPrivado(buffer, 'pdf')
     try {
       await sendTemplate(telInq, 'gutleber_recibo_pdf', [nombre, periodo, monto, dir], { link: urlPdf, filename })
     } catch (errPdf) {

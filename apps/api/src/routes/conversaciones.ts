@@ -1,7 +1,7 @@
 import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { sendText, sendVoiceNote } from '../services/whatsapp-meta'
-import { guardarBuffer } from '../services/upload'
+import { guardarPrivado } from '../services/upload'
 import multer from 'multer'
 import { spawn } from 'child_process'
 import fs from 'fs'
@@ -144,7 +144,7 @@ router.post('/:id/audio', subirAudio.single('audio'), async (req: AuthRequest, r
   } catch (err) {
     return res.status(500).json({ error: `No se pudo procesar el audio: ${err instanceof Error ? err.message : err}` })
   }
-  const url = guardarBuffer(ogg, 'ogg')
+  const url = guardarPrivado(ogg, 'ogg')
   try {
     await sendVoiceNote(destinoDe(conv), ogg)
   } catch (err) {

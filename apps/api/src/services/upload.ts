@@ -1,6 +1,8 @@
 import multer from 'multer'
 import path from 'path'
 import fs from 'fs'
+import crypto from 'crypto'
+import { PREFIJO_PRIVADO } from './adjuntos'
 
 const UPLOADS_DIR = path.join(process.cwd(), 'uploads')
 
@@ -64,6 +66,14 @@ export function getPublicUrl(filename: string): string {
 
 export function guardarBuffer(buffer: Buffer, extension: string): string {
   const nombre = `${Date.now()}-${Math.random().toString(36).slice(2)}.${extension}`
+  fs.writeFileSync(path.join(UPLOADS_DIR, nombre), buffer)
+  return getPublicUrl(nombre)
+}
+
+/** Igual, para lo que no es público (adjuntos de clientes, audios, recibos): ver services/adjuntos.ts */
+export function guardarPrivado(buffer: Buffer, extension: string): string {
+  const ext = /^[a-z0-9]{1,8}$/i.test(extension) ? extension.toLowerCase() : 'bin' // la extensión puede venir del cliente
+  const nombre = `${PREFIJO_PRIVADO}${Date.now()}-${crypto.randomBytes(16).toString('hex')}.${ext}`
   fs.writeFileSync(path.join(UPLOADS_DIR, nombre), buffer)
   return getPublicUrl(nombre)
 }

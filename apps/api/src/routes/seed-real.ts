@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import { prisma } from '../index'
 
 const router = Router()
@@ -26,7 +27,10 @@ router.post('/', async (_req, res) => {
     await prisma.persona.deleteMany({ where: { tipo: { in: ['PROPIETARIO', 'INQUILINO'] } } }).catch(() => {})
 
     // ── Cintia Gutleber — ADMIN (siempre resetea contraseña) ────────────────
-    const hashAdmin = await bcrypt.hash('Gutleber2026!', 10)
+    // Claves al azar: se devuelven una sola vez en la respuesta
+    const claveAdmin = crypto.randomBytes(9).toString('base64url')
+    const claveProp = crypto.randomBytes(9).toString('base64url')
+    const hashAdmin = await bcrypt.hash(claveAdmin, 10)
     await prisma.usuario.upsert({
       where: { email: EMAIL_ADMIN },
       update: { password: hashAdmin, rol: 'ADMIN', nombre: 'Cintia Gutleber', activo: true },
@@ -34,7 +38,7 @@ router.post('/', async (_req, res) => {
     })
 
     // ── Cristian Stanganelli — PROPIETARIO ───────────────────────────────────
-    const hashProp = await bcrypt.hash('Stanga2026!', 10)
+    const hashProp = await bcrypt.hash(claveProp, 10)
     const personaProp = await prisma.persona.create({
       data: {
         nombre: 'Cristian',
@@ -123,8 +127,8 @@ router.post('/', async (_req, res) => {
       ok: true,
       mensaje: '✅ Usuarios y propiedades reales creados correctamente.',
       usuarios: {
-        admin:      { email: EMAIL_ADMIN, password: 'Gutleber2026!', rol: 'ADMIN',       nombre: 'Cintia Gutleber'      },
-        propietario: { email: EMAIL_PROP, password: 'Stanga2026!',   rol: 'PROPIETARIO', nombre: 'Cristian Stanganelli' },
+        admin:      { email: EMAIL_ADMIN, password: claveAdmin, rol: 'ADMIN',       nombre: 'Cintia Gutleber'      },
+        propietario: { email: EMAIL_PROP, password: claveProp,   rol: 'PROPIETARIO', nombre: 'Cristian Stanganelli' },
       },
       propiedades: propsData.length,
       totalAlquiler: propsData.reduce((s, p) => s + p.alquilerBase, 0).toLocaleString('es-AR'),

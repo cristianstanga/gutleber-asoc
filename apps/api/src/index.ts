@@ -35,6 +35,7 @@ import webhookWhatsappRouter from './routes/webhook-whatsapp'
 import { initCron } from './services/cron'
 import { soloEquipo } from './middleware/roles'
 import { authMiddleware, requireAdmin, requireAdminOrOperador } from './middleware/auth'
+import { protegerAdjuntos, registrarAnteriores, firmarRespuesta } from './services/adjuntos'
 
 export const prisma = new PrismaClient()
 export const logger = pino({ transport: { target: 'pino-pretty' } })
@@ -49,7 +50,10 @@ const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173,http://lo
 app.use(cors({ origin: corsOrigins, credentials: true }))
 // Se guarda el cuerpo original: el webhook de WhatsApp verifica con él la firma de Meta
 app.use(express.json({ verify: (req, _res, buf) => { (req as unknown as { rawBody?: Buffer }).rawBody = buf } }))
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')))
+app.set('json replacer', firmarRespuesta)
+// Fotos y videos de propiedades: públicos. Adjuntos de clientes, audios y PDF: solo con enlace firmado.
+// cacheControl: false → el encabezado lo pone protegerAdjuntos
+app.use('/uploads', protegerAdjuntos, express.static(path.join(process.cwd(), 'uploads'), { cacheControl: false }))
 
 // Health check (sin auth)
 app.get('/health', (_req, res) => res.json({ ok: true, ts: new Date().toISOString() }))
@@ -110,7 +114,22 @@ async function fixImageUrls() {
     logger.info(`🔧 URLs de archivos corregidas: ${imgFixed} imágenes, ${vidFixed} videos`)
 }
 
+// Adjuntos guardados antes de tener el prefijo "priv-": se reconocen por los mensajes que los usan
+async function cargarAdjuntosAnteriores() {
+  try {
+    const items = await prisma.inboxItem.findMany({
+      where: { mediaUrl: { not: null }, NOT: { mediaUrl: { contains: '/uploads/priv-' } } },
+      select: { mediaUrl: true },
+    })
+    registrarAnteriores(items.map((i) => i.mediaUrl))
+  } catch (err) {
+    logger.warn({ err: String(err) }, '⚠️ No se pudieron cargar los adjuntos anteriores — se reintenta en 30 s')
+    setTimeout(cargarAdjuntosAnteriores, 30_000).unref()
+  }
+}
+
 app.listen(PORT, () => {
+  cargarAdjuntosAnteriores()
   logger.info(`🏢 Gutleber API corriendo en http://localhost:${PORT}`)
   fixImageUrls().catch((err) => logger.warn({ err }, 'fixImageUrls falló'))
   initCron()

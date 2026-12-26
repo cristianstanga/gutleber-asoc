@@ -8,7 +8,7 @@ import { sendText, descargarMediaMeta, sendAudioUrl, sendImageUrl, sendVideoUrl,
 import { transcribirAudio } from '../services/transcripcion'
 import { atencionHumanaVencida, devolverAlAgente } from '../services/atencion'
 import { actualizarEstadoAviso } from '../services/avisos-cobro'
-import { guardarBuffer } from '../services/upload'
+import { guardarPrivado } from '../services/upload'
 import { alertarOperadores, getOperadores, marcarOperadorActivo } from '../services/alertas-operador'
 import { notificarEquipo } from '../services/push'
 import { EtapaConversacion, type Persona } from '@prisma/client'
@@ -309,7 +309,7 @@ async function guardarAdjunto(msg: Record<string, unknown>): Promise<{ tipo: str
     const { buffer, mime } = await descargarMediaMeta(datos.id)
     const base = mime.split(';')[0].trim()
     const ext = EXT[base] ?? (datos.filename?.split('.').pop() || 'bin')
-    return { tipo, url: guardarBuffer(buffer, ext), caption: datos.caption?.trim() || undefined, buffer, mime: base }
+    return { tipo, url: guardarPrivado(buffer, ext), caption: datos.caption?.trim() || undefined, buffer, mime: base }
   } catch (err) {
     logger.error({ err }, `❌ No se pudo bajar el adjunto (${tipo})`)
     return null

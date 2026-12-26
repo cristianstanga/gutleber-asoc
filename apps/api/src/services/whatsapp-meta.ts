@@ -1,3 +1,4 @@
+import { firmarEnlacesMeta } from './adjuntos'
 import { logger, prisma } from '../index'
 
 const GRAPH_URL = 'https://graph.facebook.com/v25.0'
@@ -101,7 +102,7 @@ async function metaPost(endpoint: string, bodyOriginal: object): Promise<Record<
       Authorization: `Bearer ${token}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify(body),
+    body: JSON.stringify(body, firmarEnlacesMeta), // los archivos privados van con enlace firmado
   })
   const data = await res.json() as Record<string, unknown>
   if (!res.ok) {
@@ -236,8 +237,8 @@ export async function sendDocumentUrl(to: string, url: string, filename: string,
 }
 
 export async function sendPDF(to: string, buffer: Buffer, filename: string): Promise<void> {
-  const { guardarBuffer } = await import('./upload')
-  const url = guardarBuffer(buffer, 'pdf')
+  const { guardarPrivado } = await import('./upload')
+  const url = guardarPrivado(buffer, 'pdf')
   await sendDocumentUrl(to, url, filename)
 }
 

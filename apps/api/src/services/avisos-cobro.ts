@@ -7,7 +7,7 @@ import { vencimientoEfectivo } from './mora'
 import { prisma, logger } from '../index'
 import { sendTemplate, sendText, sendPDF, destinoWA } from './whatsapp-meta'
 import { generarAvisoCobroPDF } from './pdf'
-import { guardarBuffer } from './upload'
+import { guardarPrivado } from './upload'
 
 const fmt = (n: number) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -67,7 +67,7 @@ export async function enviarAvisoCobro(pagoId: string, autor: string, automatico
     items, total,
   })
   const filename = `Aviso_de_cobro_${periodoTexto.replace(/\s+/g, '_')}.pdf`
-  const urlPdf = guardarBuffer(pdf, 'pdf')
+  const urlPdf = guardarPrivado(pdf, 'pdf')
 
   // Plantilla con el PDF adjunto (llega siempre). Si todavía no está aprobada: texto + PDF por separado
   // (solo llega si el inquilino escribió en las últimas 24 hs).

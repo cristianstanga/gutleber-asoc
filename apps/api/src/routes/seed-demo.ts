@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import bcrypt from 'bcryptjs'
+import crypto from 'crypto'
 import { prisma } from '../index'
 
 const router = Router()
@@ -70,7 +71,8 @@ router.post('/', async (_req, res) => {
     })
 
     // ─── Usuario propietario ────────────────────────────────────────────────
-    const hash = await bcrypt.hash('Demo2026!', 10)
+    const clave = crypto.randomBytes(9).toString('base64url') // se muestra una sola vez, al crear los datos
+    const hash = await bcrypt.hash(clave, 10)
     await prisma.usuario.create({
       data: {
         nombre: 'Laura Benítez',
@@ -260,7 +262,7 @@ router.post('/', async (_req, res) => {
       acceso: {
         url: 'https://app.gutleberyco.com',
         email: EMAIL_DEMO,
-        password: 'Demo2026!',
+        password: clave,
         rol: 'PROPIETARIO',
         propietario: 'Laura Benítez',
         propiedades: propiedades.length,
