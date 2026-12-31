@@ -77,8 +77,18 @@ export interface DatosLiquidacion {
 const formatARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n)
 
-const formatFecha = (d: Date) =>
-  d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })
+/**
+ * Fechas en los PDF. Las fechas "de calendario" (inicio/fin de contrato, vencimientos) se guardan como
+ * medianoche UTC: se muestran tal cual (en hora de Argentina darían el día anterior). Los momentos
+ * reales (fecha de pago, emisión) se muestran en hora de Argentina, sin depender del huso del servidor.
+ */
+const formatFecha = (d: Date) => {
+  const esDiaCalendario = d.getUTCHours() === 0 && d.getUTCMinutes() === 0 && d.getUTCSeconds() === 0
+  return d.toLocaleDateString('es-AR', {
+    day: '2-digit', month: '2-digit', year: 'numeric',
+    timeZone: esDiaCalendario ? 'UTC' : 'America/Argentina/Buenos_Aires',
+  })
+}
 
 const nroFormato = (n?: number | null) =>
   `0001-${String(n || 1).padStart(8, '0')}`
@@ -143,8 +153,11 @@ function header(
      .text('COMO FACTURA', bx + 2, by + 54)
 
   // Título derecha
-  doc.fillColor(CARBON).font('Helvetica-Bold').fontSize(22)
-     .text(titulo, PW - M - 145, y + 5)
+  // El título va en un renglón: si no entra en el ancho disponible se achica (ej. "AVISO DE COBRO")
+  doc.font('Helvetica-Bold').fontSize(22)
+  let tam = 22
+  while (tam > 12 && doc.widthOfString(titulo) > 150) doc.fontSize(--tam)
+  doc.fillColor(CARBON).text(titulo, PW - M - 145, y + 5 + (22 - tam) / 2, { lineBreak: false })
   doc.font('Helvetica').fontSize(9).fillColor(CARBON)
      .text(nro,   PW - M - 145, y + 33)
      .text(fecha, PW - M - 145, y + 46)
@@ -197,9 +210,9 @@ function dibujarRecibo(
   // Datos contrato
   doc.fillColor(PIEDRA).font('Helvetica-Bold').fontSize(7.5).text('Contrato', M, y)
   doc.fillColor(PIEDRA).font('Helvetica-Bold').fontSize(7.5).text('Inicio:', M + 52, y)
-  doc.fillColor(CARBON).font('Helvetica').fontSize(8).text(formatFecha(d.contrato.inicio), M + 72, y)
+  doc.fillColor(CARBON).font('Helvetica').fontSize(8).text(formatFecha(d.contrato.inicio), M + 80, y)
   doc.fillColor(PIEDRA).font('Helvetica-Bold').fontSize(7.5).text('Fin:', M + 168, y)
-  doc.fillColor(CARBON).font('Helvetica').fontSize(8).text(d.contrato.fin ? formatFecha(d.contrato.fin) : '—', M + 180, y)
+  doc.fillColor(CARBON).font('Helvetica').fontSize(8).text(d.contrato.fin ? formatFecha(d.contrato.fin) : '—', M + 186, y)
   doc.fillColor(PIEDRA).font('Helvetica-Bold').fontSize(7.5).text('Pago:', M + W - 70, y)
   doc.fillColor(CARBON).font('Helvetica').fontSize(8).text(`${d.contrato.pago} / ${d.contrato.totalPagos}`, M + W - 42, y)
   y += 12
