@@ -37,6 +37,12 @@ export default function RespaldoDrive() {
     refetchInterval: (q) => (q.state.data?.enCurso ? 5000 : false),
   })
 
+  // Al terminar un respaldo pedido a mano, se saca el cartel "Respaldo en curso"
+  const [esperando, setEsperando] = useState(false)
+  useEffect(() => {
+    if (esperando && e && !e.enCurso) { setEsperando(false); setAviso('') }
+  }, [esperando, e])
+
   const conectar = useMutation({
     mutationFn: async () => (await api.post('/respaldo/google/url')).data as { url: string },
     onSuccess: ({ url }) => { window.location.href = url },
@@ -44,7 +50,7 @@ export default function RespaldoDrive() {
   })
   const ahora = useMutation({
     mutationFn: async () => api.post('/respaldo/ahora'),
-    onSuccess: () => { setAviso('Respaldo en curso. La primera vez puede tardar varios minutos.'); qc.invalidateQueries({ queryKey: ['respaldo-estado'] }) },
+    onSuccess: () => { setAviso('Respaldo en curso. La primera vez puede tardar varios minutos.'); setEsperando(true); qc.invalidateQueries({ queryKey: ['respaldo-estado'] }) },
   })
   const desconectar = useMutation({
     mutationFn: async () => api.post('/respaldo/google/desconectar'),
