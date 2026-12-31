@@ -68,8 +68,8 @@ export default function PropuestasAjuste({ onToast }: { onToast: (m: string) => 
         <Bot size={16} /> Propuestas automáticas de ajuste
       </h2>
       <p className="text-xs text-piedra mb-4">
-        El sistema las calcula 15 días antes de cada ajuste con el índice oficial. <strong>Si están bien no hay que hacer nada</strong>:
-        se aplican solas en la fecha indicada y se avisa al inquilino. Para usar otro porcentaje (por ejemplo, el de FIRA), cambialo y guardá.
+        El sistema las calcula 15 días antes de cada ajuste con el índice oficial. <strong>Si dicen "Automático el…" no hay que hacer nada</strong>:
+        se aplican solas y se avisa al inquilino. Si dicen <strong>"Revisión manual"</strong>, escribí el % de FIRA, tocá el disquete para guardar y después el ✓ para aplicar.
       </p>
 
       {pendientes.length > 0 && (
@@ -127,7 +127,7 @@ export default function PropuestasAjuste({ onToast }: { onToast: (m: string) => 
                     <td className="px-3 py-2.5 text-xs">
                       {p.aplicarEl
                         ? <>Automático el <strong>{formatFecha(p.aplicarEl)}</strong></>
-                        : <span className="text-amber-700 font-semibold">Revisión manual{p.porcentaje == null ? ' — falta %' : ' (atrasado)'}</span>}
+                        : <span className="text-amber-700 font-semibold">Revisión manual{p.porcentaje == null ? ' — falta %' : !p.editadoManual && /INCOMPLETO|aproximado/i.test(p.detalle ?? '') ? ' — % incompleto, cargá el de FIRA' : ' (atrasado)'}</span>}
                     </td>
                     <td className="px-3 py-2.5 whitespace-nowrap">
                       <button
