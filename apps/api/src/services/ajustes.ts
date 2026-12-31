@@ -108,12 +108,14 @@ export async function generarPropuestas(): Promise<number> {
       detalle = err instanceof Error ? err.message : 'No se pudo calcular'
     }
 
-    const aplicarEl = atrasado || porcentaje === null ? null
+    // Cálculo incompleto (el índice todavía no tiene publicados todos los meses del período, ej. IPC con
+    // 1-2 meses de atraso): el % queda corto, así que NUNCA se aplica solo — lo revisa Cintia
+    const aplicarEl = atrasado || porcentaje === null || aproximado ? null
       : new Date(Math.max(sumarDias(fechaAjuste, -DIAS_APLICACION).getTime(), sumarDias(hoy, DIAS_REVISION_MIN).getTime()))
     await prisma.propuestaAjuste.create({
       data: {
         vinculoId: v.id, fechaAjuste, indice: v.indice!, porcentajeCalculado: porcentaje, porcentaje,
-        montoActual: v.alquilerActual || 0, detalle: aproximado ? `${detalle} (aproximado)` : detalle, aplicarEl,
+        montoActual: v.alquilerActual || 0, detalle: aproximado ? `${detalle} — INCOMPLETO: faltan meses sin publicar, el % real va a ser mayor` : detalle, aplicarEl,
       },
     })
     creadas++
@@ -121,12 +123,14 @@ export async function generarPropuestas(): Promise<number> {
     const quien = `${v.propiedad.direccion} (${v.persona.nombre} ${v.persona.apellido ?? ''})`.replace(/\s+\)/, ')')
     if (porcentaje === null) {
       await alertarOperadores(`no se pudo calcular el ajuste de ${quien} del ${fechaCorta(fechaAjuste)} por ${v.indice}: ${detalle}. Cargá el porcentaje en Ajuste de índices`, { url: '/indices' })
+    } else if (aproximado) {
+      await alertarOperadores(`el ajuste de ${quien} del ${fechaCorta(fechaAjuste)} por ${v.indice} no se puede calcular completo todavía: ${detalle}. Con los meses publicados da ${fmtPct(porcentaje)}, pero el real va a ser mayor. NO se aplica solo: cargá el porcentaje correcto (FIRA) en Ajuste de índices`, { url: '/indices' })
     } else if (atrasado) {
       await alertarOperadores(`el ajuste de ${quien} figuraba para el ${fechaCorta(fechaAjuste)} y está atrasado. Sugerido ${fmtPct(porcentaje)} por ${v.indice}, de ${formatARS(v.alquilerActual || 0)} a ${formatARS(Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100)))}. No se aplica solo: revisalo en Ajuste de índices`, { url: '/indices' })
     } else {
       const nuevo = Math.round((v.alquilerActual || 0) * (1 + porcentaje / 100))
       await alertarOperadores(
-        `propuesta de ajuste automático para ${quien}. Ajusta el ${fechaCorta(fechaAjuste)} por ${v.indice} (${detalle}${aproximado ? ', aproximado' : ''}) ${fmtPct(porcentaje)}: pasa de ${formatARS(v.alquilerActual || 0)} a ${formatARS(nuevo)} por ${meses} meses (${nombreMes(fechaAjuste)} a ${nombreMes(sumarMeses(fechaAjuste, meses - 1))}). ` +
+        `propuesta de ajuste automático para ${quien}. Ajusta el ${fechaCorta(fechaAjuste)} por ${v.indice} (${detalle}) ${fmtPct(porcentaje)}: pasa de ${formatARS(v.alquilerActual || 0)} a ${formatARS(nuevo)} por ${meses} meses (${nombreMes(fechaAjuste)} a ${nombreMes(sumarMeses(fechaAjuste, meses - 1))}). ` +
         `Si está bien no tenés que hacer nada: se aplica solo el ${fechaCorta(aplicarEl!)} y se avisa al inquilino. Para verificarlo o cambiar el porcentaje entrá antes a Ajuste de índices`,
       )
     }
@@ -149,6 +153,12 @@ export async function aplicarPropuestasVencidas(): Promise<number> {
     if (minimo > hoy) {
       await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { aplicarEl: minimo } })
       await alertarOperadores(`el ajuste de ${p.vinculo.propiedad.direccion} (${fmtPct(p.porcentaje!)}) se aplica solo el ${fechaCorta(minimo)}, para que tengas tiempo de revisarlo en Ajuste de índices`, { url: '/indices' })
+      continue
+    }
+    // Cálculo incompleto que nadie revisó (el % sigue siendo el calculado): no se aplica solo
+    if (/aproximado|INCOMPLETO/.test(p.detalle ?? '') && p.porcentaje === p.porcentajeCalculado) {
+      await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { aplicarEl: null } })
+      await alertarOperadores(`el ajuste de ${p.vinculo.propiedad.direccion} tiene un cálculo incompleto (${fmtPct(p.porcentaje!)}, faltan meses del índice sin publicar) y no se aplica solo. Cargá el porcentaje correcto en Ajuste de índices`, { url: '/indices' })
       continue
     }
     // Si el contrato ya avanzó de fecha (alguien lo ajustó a mano), la propuesta quedó vieja
