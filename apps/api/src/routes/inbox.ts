@@ -38,8 +38,8 @@ router.post('/enviar', async (req, res) => {
 
   const mensajeFinal = usarTemplate
     // Espejo que se guarda en el CRM — el mensaje real lo define la plantilla 'gutleber_contacto'
-    // en Meta (texto con el cierre unificado, editado el 2026-12-13). Si se edita la plantilla, actualizar acá también.
-    ? `Hola ${persona.nombre}, le escribimos desde Gutleber & Co. para conversar sobre ${motivo || 'una consulta'}. Estamos a disposición. Gutleber & Co.`
+    // en Meta (texto editado el 2026-12-31). Si se edita la plantilla, actualizar acá también.
+    ? `Hola ${persona.nombre}, ¿cómo está? Le escribimos para conversar sobre ${motivo || 'una consulta'}. Estamos a disposición. Gutleber & Co.`
     : mensaje
 
   if (usarTemplate) {
