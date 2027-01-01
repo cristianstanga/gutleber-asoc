@@ -2,7 +2,7 @@ import { Router } from 'express'
 import { prisma, logger } from '../index'
 import { Indice } from '@prisma/client'
 import { calcularVariacion, calcularAjusteContrato } from '../services/indices-api'
-import { aplicarAjuste } from '../services/ajustes'
+import { aplicarAjuste, anularPropuesta } from '../services/ajustes'
 
 const formatARS = (n: number) =>
   new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 0 }).format(n)
@@ -145,9 +145,7 @@ router.post('/propuestas/:id/aplicar', async (req, res) => {
 })
 
 router.post('/propuestas/:id/anular', async (req, res) => {
-  const p = await prisma.propuestaAjuste.findUnique({ where: { id: req.params.id } })
-  if (!p || p.estado !== 'PENDIENTE') return res.status(404).json({ error: 'Propuesta no encontrada o ya resuelta' })
-  await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'ANULADA' } })
+  if (!(await anularPropuesta(req.params.id))) return res.status(404).json({ error: 'Propuesta no encontrada o ya resuelta' })
   res.json({ ok: true })
 })
 

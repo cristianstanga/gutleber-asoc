@@ -54,7 +54,7 @@ export default function PropuestasAjuste({ onToast }: { onToast: (m: string) => 
   })
   const anular = useMutation({
     mutationFn: (id: string) => api.post(`/indices/propuestas/${id}/anular`),
-    onSuccess: () => { refrescar(); onToast('Propuesta anulada') },
+    onSuccess: () => { refrescar(); onToast('Ajuste salteado: el contrato pasa al siguiente') },
     onError: (e) => onToast(errorMsg(e, 'Error al anular')),
   })
 
@@ -137,8 +137,8 @@ export default function PropuestasAjuste({ onToast }: { onToast: (m: string) => 
                         className="p-1.5 rounded hover:bg-green-50 text-green-700 disabled:opacity-30"
                       ><Check size={15} /></button>
                       <button
-                        onClick={() => { if (confirm('¿Anular esta propuesta? No se va a aplicar sola.')) anular.mutate(p.id) }}
-                        title="Anular"
+                        onClick={() => { if (confirm('¿Saltear este ajuste? El alquiler queda como está, no se avisa al inquilino y el contrato pasa al ajuste siguiente. Usalo si ya estaba ajustado en el sistema anterior.')) anular.mutate(p.id) }}
+                        title="Saltear (ya estaba ajustado)"
                         className="p-1.5 rounded hover:bg-red-50 text-red-600"
                       ><X size={15} /></button>
                     </td>

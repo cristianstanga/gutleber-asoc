@@ -51,17 +51,23 @@ export async function aplicarAjuste(vinculoId: string, porcentaje: number): Prom
   const nuevoMonto = Math.round(montoAnterior * (1 + porcentaje / 100))
   const proximaActualizacion = sumarMeses(fechaAjuste, meses)
 
+  // Un ajuste atrasado rige desde el mes en curso: los meses anteriores ya se cobraron (en el sistema
+  // anterior) y la diferencia no se cobra (decisión 2027-01-01).
+  const hoy = hoyAR()
+  const inicioMesActual = new Date(Date.UTC(hoy.getUTCFullYear(), hoy.getUTCMonth(), 1))
+  const rigeDesde = fechaAjuste < inicioMesActual ? inicioMesActual : fechaAjuste
+
   await prisma.vinculo.update({ where: { id: v.id }, data: { alquilerActual: nuevoMonto, proximaActualizacion } })
   // Solo los pagos del nuevo período (no el del mes en curso si se aprueba antes de tiempo)
   await prisma.pago.updateMany({
-    where: { vinculoId: v.id, estado: 'PENDIENTE', fechaVencimiento: { gte: fechaAjuste } },
+    where: { vinculoId: v.id, estado: 'PENDIENTE', fechaVencimiento: { gte: rigeDesde } },
     data: { monto: nuevoMonto },
   })
 
   let avisado = false
   const numInq = destinoWA(v.persona.whatsapp)
   if (numInq && v.indice) {
-    const mesInicio = fechaAjuste.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    const mesInicio = rigeDesde.toLocaleDateString('es-AR', { month: 'long', year: 'numeric', timeZone: 'UTC' })
     try {
       await sendTemplate(numInq, 'gutleber_ajuste_alquiler_v2', [
         v.persona.nombre, v.propiedad.direccion, v.indice, mesInicio, `${meses} meses`, formatARS(nuevoMonto),
@@ -74,6 +80,24 @@ export async function aplicarAjuste(vinculoId: string, porcentaje: number): Prom
   if (!v.persona.whatsapp) logger.warn(`⚠️ ${v.persona.nombre} no tiene WhatsApp cargado — no se le avisó el ajuste`)
   logger.info(`📈 Ajuste aplicado: ${v.propiedad.direccion} ${formatARS(montoAnterior)} → ${formatARS(nuevoMonto)} (${fmtPct(porcentaje)})`)
   return { montoAnterior, nuevoMonto, proximaActualizacion, avisado }
+}
+
+/**
+ * Anula una propuesta sin tocar el alquiler (p. ej. ese ajuste ya se hizo en el sistema anterior) y pasa
+ * el contrato al ajuste siguiente, para que no quede trabado en una fecha vieja. No avisa al inquilino.
+ */
+export async function anularPropuesta(propuestaId: string): Promise<boolean> {
+  const p = await prisma.propuestaAjuste.findUnique({ where: { id: propuestaId }, include: { vinculo: true } })
+  if (!p || p.estado !== 'PENDIENTE') return false
+  await prisma.propuestaAjuste.update({ where: { id: p.id }, data: { estado: 'ANULADA' } })
+  const v = p.vinculo
+  if (v.proximaActualizacion && v.proximaActualizacion.getTime() === p.fechaAjuste.getTime()) {
+    await prisma.vinculo.update({
+      where: { id: v.id },
+      data: { proximaActualizacion: sumarMeses(p.fechaAjuste, v.periodicidad || 4) },
+    })
+  }
+  return true
 }
 
 /** Crea las propuestas de los contratos que ajustan en los próximos 15 días (o atrasados) y avisa a Cintia. */
