@@ -7,6 +7,9 @@ import { crearEventoVisita, cancelarEventoVisita } from './google-calendar'
 import { CLAVES_CONFIG } from '../routes/config'
 import { soloDisponibles } from './disponibilidad-propiedad'
 
+/** Modelo del agente de WhatsApp. Haiku 5.5 (2027-01-02): 10 veces más barato que Haiku 4.5. Sin razonamiento extendido: respuestas cortas y rápidas. */
+const MODELO_AGENTE = 'claude-haiku-5-5'
+
 const DEFAULT_REQUISITOS =
   'DNI vigente. Últimos 3 recibos de sueldo (o constancia de ingresos si es monotributista/autónomo). Garantía propietaria (escritura de inmueble libre de deuda en Misiones) o seguro de caución. Referencias personales y laborales.'
 const DEFAULT_HORARIOS =
@@ -471,8 +474,9 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
     const client = new Anthropic({ apiKey: key })
 
     let response = await client.messages.create({
-      model: 'claude-haiku-4-5-20251001',
+      model: MODELO_AGENTE,
       max_tokens: 400,
+      thinking: { type: 'disabled' },
       system,
       messages,
       tools: TOOLS,
@@ -498,8 +502,9 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
       messages.push({ role: 'user', content: toolResults })
 
       response = await client.messages.create({
-        model: 'claude-haiku-4-5-20251001',
+        model: MODELO_AGENTE,
         max_tokens: 400,
+        thinking: { type: 'disabled' },
         system,
         messages,
         tools: TOOLS,
@@ -516,8 +521,9 @@ ESTILO: Amigable, directo, profesional. Español argentino informal (vos, te). M
         messages.push({ role: 'user', content: 'Continuá la conversación con un mensaje de texto para el interesado.' })
       }
       const fallback = await client.messages.create({
-        model: 'claude-haiku-4-5-20251001',
+        model: MODELO_AGENTE,
         max_tokens: 400,
+        thinking: { type: 'disabled' },
         system,
         messages,
         tools: TOOLS,
